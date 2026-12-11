@@ -237,3 +237,132 @@ code { background: #f1f3f7; border-radius: 4px; padding: 1px 5px; font-size: 12.
 @media (max-width: 800px) { .pasos { justify-content: flex-start; padding: 0 6px; } .pasos button { padding: 10px 8px; font-size: 13px; } .pasos button.conf { border-right: none; } }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .primario:disabled { opacity: 1; }
+
+/* ============================================================
+   Toque visual — diseño propuesto por Muse, adaptado a las clases
+   reales de la app (sobria, de despacho jurídico moderno).
+   Solo presentación: no cambia ids, clases ni data- de app.js.
+   ============================================================ */
+:root {
+  --azul: #16202e; --vino: var(--marca); --foco: #c98a1b;
+  --suave: #47586b; --med: #7c4d08; --linea: #d5dce6;
+  --sombra: 0 1px 2px rgba(22,32,46,.06), 0 8px 24px rgba(22,32,46,.07);
+}
+html { scroll-behavior: smooth; }
+body { line-height: 1.55; background: linear-gradient(180deg, #e9edf2 0, var(--fondo) 260px) no-repeat var(--fondo);
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+::selection { background: var(--vino); color: #fff; }
+
+/* Jerarquía tipográfica */
+h1, h2, h3, .veredicto h2 { font-family: "Fraunces", Georgia, "Times New Roman", serif; color: var(--azul); letter-spacing: -.01em; }
+.barra h1 { color: #fff; font-size: 26px; letter-spacing: 0; }
+h2 { font-size: 20px; line-height: 1.2; }
+h3 { font-size: 17px; line-height: 1.25; }
+.ficha h2 { font-size: 22px; }
+.veredicto h2 { color: inherit; font-size: 22px; }
+
+/* Encabezado */
+.barra { background: var(--azul); border-bottom: 4px solid var(--vino); }
+.barra .secundario { border-radius: 999px; font-weight: 700; padding: 9px 18px; }
+.barra .secundario:hover { background: rgba(255,255,255,.12); }
+
+/* Barra de pasos: en qué paso voy y qué sigue */
+.pasos { position: sticky; top: 0; z-index: 8; background: var(--azul); gap: 6px; padding: 8px 12px;
+  box-shadow: 0 6px 18px rgba(22,32,46,.22); }
+.pasos button { border-radius: 999px; border: 1px solid transparent; color: #d7e1ec; font-weight: 700; padding: 9px 14px; }
+.pasos button:hover { background: rgba(255,255,255,.10); color: #fff; }
+.pasos button b { width: 24px; height: 24px; background: rgba(255,255,255,.16); color: #fff; }
+.pasos button.activo { background: #fff; color: var(--azul); border-bottom-color: transparent;
+  box-shadow: inset 0 -3px 0 var(--vino), 0 2px 8px rgba(0,0,0,.18); }
+.pasos button.activo b { background: var(--vino); }
+.pasos button.hecho { color: #cfe8d8; }
+.pasos button.hecho.activo { color: var(--azul); }
+.pasos button.hecho b { background: var(--ok); font-size: 0; }
+.pasos button.hecho b::after { content: "✓"; font-size: 13px; font-weight: 900; }
+.pasos button.conf { border-right: none; margin-right: 10px; color: #b9c6d6; }
+.guia { font-size: 15px; padding: 12px 24px; box-shadow: 0 1px 0 var(--linea); }
+.guia b { color: var(--azul); }
+
+/* Tarjetas */
+.tarjeta, .kpi, .op, .veredicto { box-shadow: var(--sombra); }
+.tarjeta { padding: 22px 26px; }
+.kpi b { font-family: "Fraunces", Georgia, serif; font-size: 32px; color: var(--azul); }
+.op.lic.sel { border: 2px solid var(--vino); background: linear-gradient(180deg, #fff, #fdf2f3);
+  box-shadow: 0 0 0 3px rgba(142,31,47,.14), var(--sombra); }
+.op h4 { font-size: 16px; color: var(--azul); }
+
+/* Botones y estados */
+button, .boton { transition: transform .12s ease, filter .12s ease, background .12s ease; }
+main button:hover:not(:disabled), .boton:hover { filter: brightness(1.06); }
+main button:active:not(:disabled) { transform: translateY(1px); }
+.primario, .secundario { font-weight: 700; border-radius: 10px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid var(--foco); outline-offset: 2px; }
+main button:disabled, main .primario:disabled, .boton.deshabilitado {
+  background: #e6ebf0; color: #52667a; border: 1px dashed #9fb0c2; cursor: not-allowed; opacity: 1; }
+
+/* Formularios */
+input, select, textarea { border: 1.5px solid #c3cedb; border-radius: 10px; }
+input:hover, select:hover, textarea:hover { border-color: #9fb0c2; }
+input[type="checkbox"] { accent-color: var(--vino); cursor: pointer; }
+#tEco input[type="number"] { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Etiquetas */
+.ver, .etq, .nueva, .mat, .ref, .dec { letter-spacing: .03em; }
+.ver.ok { background: #e6f4ea; color: #0f5c36; box-shadow: inset 0 0 0 1px #b7dcc5; }
+.ver.parcial { background: #fdf0d5; color: #7c4d08; box-shadow: inset 0 0 0 1px #ecd29a; }
+.ver.mal { background: #fdecec; color: #a11212; box-shadow: inset 0 0 0 1px #f0bcbc; }
+.nueva { background: var(--vino); text-transform: uppercase; }
+
+/* Pestañas internas */
+.pestanas { gap: 6px; border-bottom: none; padding-bottom: 10px; flex-wrap: wrap; }
+.pestanas button { border-radius: 999px; background: #fff; border: 1.5px solid #c3cedb; color: var(--azul); font-weight: 700; padding: 8px 16px; }
+.pestanas button.activa { background: var(--azul); color: #fff; border-color: var(--azul); box-shadow: inset 0 -3px 0 var(--vino); }
+
+/* Tablas: matriz y propuesta económica */
+.tabla { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.tabla thead th { background: var(--azul); color: #fff; font-weight: 800; letter-spacing: .06em; padding: 11px 10px; }
+.tabla thead th:first-child { border-radius: 10px 0 0 0; } .tabla thead th:last-child { border-radius: 0 10px 0 0; }
+.tabla td { padding: 11px 10px; border-bottom: 1px solid #e3e9f0; }
+.tabla tbody tr:nth-child(even):not(.cat) td { background: #f7f9fb; }
+.tabla tbody tr:hover:not(.cat) td { background: #eef3f8; }
+.tabla tfoot td { font-weight: 700; }
+
+/* Recuadro de visto bueno */
+.vb { border: 1.5px solid var(--vino); border-left: 6px solid var(--vino); padding: 18px 20px; box-shadow: var(--sombra); }
+.vb label { font-size: 16px; color: var(--azul); cursor: pointer; }
+.vb input[type="checkbox"] { width: 23px; height: 23px; accent-color: var(--ok); }
+.vb.dado { border-color: var(--ok); background: #e0f1e6; box-shadow: 0 0 0 3px rgba(21,115,71,.18), var(--sombra); }
+.vb.dado label { color: #0f5132; }
+
+/* Modal de cita y pie */
+.modal { background: rgba(22,32,46,.58); backdrop-filter: blur(2px); }
+.modal .caja { border-radius: 16px; box-shadow: 0 24px 60px rgba(22,32,46,.35); }
+footer { font-size: 13px; padding: 22px 16px 32px; }
+
+/* Celular */
+@media (max-width: 760px) {
+  .barra { padding: 14px 16px; flex-wrap: wrap; } .barra h1 { font-size: 22px; } .barra p { display: none; }
+  .pasos { display: grid; grid-template-columns: repeat(3, 1fr); padding: 6px; }
+  .pasos button { white-space: normal; font-size: 12.5px; padding: 8px 4px; }
+  .pasos button.conf { margin-right: 0; }
+  main { padding: 12px 12px 4px; } .tarjeta { padding: 16px; }
+  .kpis, .rejilla2, .ficha dl { grid-template-columns: 1fr 1fr; }
+  .tarjeta:has(> .tabla), .panel:has(> .tabla) { overflow-x: auto; }
+  input, select, textarea { font-size: 16px; } /* evita el zoom automático en iPhone */
+  .vb button, .vb .boton { width: 100%; text-align: center; }
+}
+@media (max-width: 420px) { .pasos { grid-template-columns: repeat(2, 1fr); } .kpis { grid-template-columns: 1fr; } }
+
+/* Impresión y movimiento reducido */
+@media print {
+  body { background: #fff; }
+  .barra, .pasos, .guia, footer, button, .modal, .barra-sel { display: none !important; }
+  main { max-width: none; padding: 0; }
+  .tarjeta, .vb, .kpi, .op { box-shadow: none; border: 1px solid #999; background: #fff; break-inside: avoid; }
+  .tabla thead th { background: #ddd; color: #000; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+.pasos button { display: inline-flex; align-items: center; gap: 8px; }
+.pasos button b { margin: 0; flex: none; }
+@media (max-width: 760px) { .pasos button { justify-content: center; } }
