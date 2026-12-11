@@ -847,7 +847,8 @@ $("#btnWordTecnica").addEventListener("click", () => descargar(selloBorrador(wor
 $("#btnWordEco").addEventListener("click", () => descargar(selloBorrador(wordEconomica()), `${pref()}Propuesta_economica_${slug(st.datos.ficha?.numero)}.doc`, "application/msword"));
 $("#btnCSVEco").addEventListener("click", () => {
   const filas = [["Partida", "Descripción", "Unidad", "Cantidad", "Precio unitario", "Importe"]];
-  st.prop.propuesta_economica.partidas.forEach((x, i) => { const pu = parseFloat(st.precios[i]);
+  if (esBorrador()) filas.unshift(["BORRADOR — NO PRESENTAR. Falta completar datos o dar los vistos buenos en la app."]);
+  st.prop.propuesta_economica.partidas.forEach((x, i) => { const pu = precio(i) || 0;
     filas.push([x.partida, x.descripcion, x.unidad || "", cantidad(i) ?? "", pu > 0 ? pu : "", importe(i) ?? ""]); });
   descargar("﻿" + filas.map((f) => f.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\r\n"), `${pref()}Propuesta_economica_${slug(st.datos.ficha?.numero)}.csv`, "text/csv");
 });
