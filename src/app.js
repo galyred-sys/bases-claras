@@ -201,7 +201,7 @@ function pintarDia() {
     || (st.calif[b.f[COL.num]]?.afinidad ?? -1) - (st.calif[a.f[COL.num]]?.afinidad ?? -1)
     || (a.f[COL.ap] || "9999").localeCompare(b.f[COL.ap] || "9999"));
   st.listaDia = filas.map((x) => x.f);
-  const cuando = st.dia.consultado ? new Date(st.dia.consultado).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : st.dia.fecha;
+  const cuando = st.dia.consultado ? new Date(st.dia.consultado).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Mexico_City" }) : st.dia.fecha;
   $("#diaEstado").innerHTML = `Monitoreo de ComprasMX del <b>${esc(cuando)}</b>: ${miles(st.dia.filas.length)} procedimientos vigentes` +
     (st.dia.comparado_con ? ` · <b>${st.dia.nuevas ?? 0} nuevos</b> respecto de ${esc(st.dia.comparado_con)}` : " · primera corrida (mañana se marcan los nuevos)") +
     `. En tus materias: <b>${filas.length}</b>${nNuevas ? ` (${nNuevas} nuevos)` : ""}. <a href="#" data-ir="config">Cambiar materias</a>`;
