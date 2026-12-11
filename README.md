@@ -40,7 +40,7 @@ La app no sube ni presenta nada por su cuenta. Hay tres vistos buenos (selecció
 - **Cada visto bueno queda ligado a lo que se aprobó.** Si después cambian las preguntas, un precio, una cantidad,
   el IVA, el perfil, los aliados o los datos del licitante, la aprobación deja de valer y hay que darla otra vez.
 - **Borrador o aprobado.** Mientras falten precios, cantidades o datos entre corchetes, el paquete se descarga
-  marcado como `BORRADOR — NO PRESENTAR` y el botón de ComprasMX no existe. Solo con todo completo y aprobado
+  marcado como `BORRADOR — NO PRESENTAR` y el botón de ComprasMX queda deshabilitado y sin enlace. Las descargas sueltas de la propuesta (Word y CSV) también salen como `BORRADOR_`. Solo con todo completo y aprobado
   el paquete se llama "aprobado" y se habilita el enlace al portal.
 - **Un expediente por licitación.** Cambiar de licitación, de bases o de actas borra el análisis, las preguntas,
   la propuesta, los precios y las aprobaciones anteriores; la app avisa si el folio del documento no coincide

@@ -44,7 +44,7 @@ function irA(paso) {
 }
 $$(".pasos button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.paso)));
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-ir]"); if (b && !b.disabled) irA(b.dataset.ir); });
-function marcarHecho(paso) { $(`.pasos button[data-paso="${paso}"]`).classList.add("hecho"); }
+function marcarHecho(paso, si = true) { $(`.pasos button[data-paso="${paso}"]`).classList.toggle("hecho", !!si); }
 
 // Pestañas internas de cada sección
 $$(".pestanas").forEach((nav) => nav.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
@@ -465,9 +465,8 @@ function mostrarViabilidad(v) {
     <ul class="puntos">${(via.aliados || []).map((a) => `<li><b>${esc(a.aliado)}</b>${nombres.has(a.aliado) ? "" : " (✖ no está en tu lista)"}: ${esc(a.aporta)}</li>`).join("") || "<li>—</li>"}</ul>`;
   st.preguntas = leer(st.clave + "_preguntas", null) || (v.preguntas_junta || []).map((p) => ({ ...p, incluir: true }));
   pintarJunta();
-  marcarHecho("viabilidad");
 }
-$("#btnSiParticipo").addEventListener("click", () => irA("junta"));
+$("#btnSiParticipo").addEventListener("click", () => { marcarHecho("viabilidad"); irA("junta"); });
 $("#btnNoParticipo").addEventListener("click", () => { aviso("Descartada. Elige otra licitación del día."); irA("dia"); });
 
 /* ================= 3. JUNTA DE ACLARACIONES ================= */
@@ -527,7 +526,7 @@ function pintarVb() {
   const j = vbVale("junta"), f = vbVale("final") && j;
   $("#chkVbJunta").checked = j; $("#vbJunta").classList.toggle("dado", j);
   $("#btnWordJunta").disabled = !j; $("#btnAJPropuesta").disabled = !j;
-  if (j) marcarHecho("junta");
+  marcarHecho("junta", j);
   $("#chkVbFinal").checked = f; $("#vbFinal").classList.toggle("dado", f);
   const pend = st.prop && st.pres ? pendientes() : ["falta preparar la propuesta"];
   const aprobado = f && pend.length === 0;
@@ -542,7 +541,8 @@ function pintarVb() {
   cmx.classList.toggle("deshabilitado", !abre);
   if (abre) { cmx.href = "https://comprasmx.buengobierno.gob.mx/"; cmx.removeAttribute("aria-disabled"); cmx.tabIndex = 0; }
   else { cmx.removeAttribute("href"); cmx.setAttribute("aria-disabled", "true"); cmx.tabIndex = -1; }
-  if (f) marcarHecho("presentar");
+  marcarHecho("presentar", aprobado);
+  marcarHecho("propuesta", !!(st.prop && st.pres) && pend.filter((p) => !/visto bueno/.test(p)).length === 0);
 }
 $("#chkVbJunta").addEventListener("change", (e) => { darVb("junta", e.target.checked); pintarVb(); });
 $("#chkVbFinal").addEventListener("change", (e) => {
@@ -693,7 +693,6 @@ function mostrarPropuesta(p) {
   $("#lCondiciones").innerHTML = (eco.condiciones || []).map((c, i) => `<div class="item exp"><span>${esc(c.texto)}</span>${etiquetaVer(c._v, "condiciones", i)}</div>`).join("") || "<p>—</p>";
   pintarEconomica(); pintarKPIsProp();
   $("#resProp").hidden = false;
-  marcarHecho("propuesta");
 }
 
 const dinero = (n) => n.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -798,16 +797,23 @@ const wordEscritos = () => docWord(st.pres.escritos);
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-word]"); if (!b) return;
   const x = st.pres.escritos[b.dataset.word];
-  descargar(docWord([x]), `${x.id}_${x.titulo.replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 50)}.doc`, "application/msword");
+  descargar(selloBorrador(docWord([x])), `${pref()}${x.id}_${x.titulo.replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 50)}.doc`, "application/msword");
 });
-$("#btnWordTodos").addEventListener("click", () => descargar(wordEscritos(), `Escritos_${slug(st.datos.ficha?.numero)}.doc`, "application/msword"));
-$("#btnWordTecnica").addEventListener("click", () => descargar(wordTecnica(), `Propuesta_tecnica_${slug(st.datos.ficha?.numero)}.doc`, "application/msword"));
-$("#btnWordEco").addEventListener("click", () => descargar(wordEconomica(), `Propuesta_economica_${slug(st.datos.ficha?.numero)}.doc`, "application/msword"));
+$("#btnWordTodos").addEventListener("click", () => descargar(selloBorrador(wordEscritos()), `${pref()}Escritos_${slug(st.datos.ficha?.numero)}.doc`, "application/msword"));
+// Mientras el paquete no esté aprobado, toda descarga de la propuesta sale sellada como BORRADOR.
+function esBorrador() { return !(vbVale("final") && vbVale("junta")) || pendientes().length > 0; }
+function selloBorrador(html) {
+  if (!esBorrador()) return html;
+  return html.replace(/<body[^>]*>/, (m) => m + '<p style="font-family:Arial;color:#b00020;border:2px solid #b00020;padding:6px"><b>BORRADOR — NO PRESENTAR.</b> Falta completar datos o dar los vistos buenos en la app.</p>');
+}
+const pref = () => (esBorrador() ? "BORRADOR_" : "");
+$("#btnWordTecnica").addEventListener("click", () => descargar(selloBorrador(wordTecnica()), `${pref()}Propuesta_tecnica_${slug(st.datos.ficha?.numero)}.doc`, "application/msword"));
+$("#btnWordEco").addEventListener("click", () => descargar(selloBorrador(wordEconomica()), `${pref()}Propuesta_economica_${slug(st.datos.ficha?.numero)}.doc`, "application/msword"));
 $("#btnCSVEco").addEventListener("click", () => {
   const filas = [["Partida", "Descripción", "Unidad", "Cantidad", "Precio unitario", "Importe"]];
   st.prop.propuesta_economica.partidas.forEach((x, i) => { const pu = parseFloat(st.precios[i]);
     filas.push([x.partida, x.descripcion, x.unidad || "", cantidad(i) ?? "", pu > 0 ? pu : "", importe(i) ?? ""]); });
-  descargar("﻿" + filas.map((f) => f.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\r\n"), `Propuesta_economica_${slug(st.datos.ficha?.numero)}.csv`, "text/csv");
+  descargar("﻿" + filas.map((f) => f.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\r\n"), `${pref()}Propuesta_economica_${slug(st.datos.ficha?.numero)}.csv`, "text/csv");
 });
 
 /* ================= 5. PRESENTACIÓN EN COMPRASMX ================= */
