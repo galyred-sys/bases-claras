@@ -110,25 +110,34 @@ function validar(tipo, j) {
   if (!j || typeof j !== "object") falla("sin objeto");
   if (tipo === "analisis") {
     obj(j.ficha, "ficha");
-    lista(j.requisitos, "requisitos").forEach((r, i) => { if (!r || typeof r.id !== "string") falla("requisito " + (i + 1)); r.cita = txt(r.cita); });
+    lista(j.requisitos, "requisitos").forEach((r, i) => { if (!r || typeof r !== "object" || typeof r.id !== "string" || !/^[\w.\-]{1,24}$/.test(r.id)) falla("requisito " + (i + 1)); r.cita = txt(r.cita); for (const k of ["categoria", "documento", "que_pide"]) r[k] = txt(r[k]); r.desecha = r.desecha === true; });
+    if (new Set(j.requisitos.map((r) => r.id)).size !== j.requisitos.length) falla("requisitos con identificador repetido");
     for (const g of ["calendario", "garantias", "penas", "alertas"]) j[g] = Array.isArray(j[g]) ? j[g].filter((x) => x && typeof x === "object") : [];
     j.calendario.forEach((e) => { if (e.fecha && !/^\d{4}-\d{2}-\d{2}$/.test(e.fecha)) e.fecha = null; });
   } else if (tipo === "viabilidad") {
-    const v = obj(j.viabilidad, "viabilidad"); obj(j.resumen, "resumen");
+    const v = obj(j.viabilidad, "viabilidad"), rs = obj(j.resumen, "resumen");
+    for (const k of ["requisitos_principales", "documentos_que_piden"]) rs[k] = Array.isArray(rs[k]) ? rs[k].filter((x) => x && typeof x === "object") : [];
+    v.veredicto = txt(v.veredicto); v.explicacion = txt(v.explicacion);
     const p = num(v.puntaje); v.puntaje = p === null ? null : Math.max(0, Math.min(100, Math.round(p)));
     for (const k of ["a_favor", "en_contra", "que_falta", "aliados"]) v[k] = Array.isArray(v[k]) ? v[k].filter((x) => x && typeof x === "object") : [];
     j.preguntas_junta = lista(j.preguntas_junta || [], "preguntas").filter((x) => x && typeof x.pregunta === "string");
   } else if (tipo === "propuesta") {
-    lista(obj(j.propuesta_tecnica, "propuesta técnica").secciones, "secciones").forEach((x) => { x.titulo = txt(x.titulo); x.texto = txt(x.texto); });
+    const soloObj = (xs) => xs.filter((x) => x && typeof x === "object" && !Array.isArray(x));
+    const tec = obj(j.propuesta_tecnica, "propuesta técnica"); tec.secciones = soloObj(lista(tec.secciones, "secciones")); if (!tec.secciones.length) falla("propuesta técnica sin secciones");
+    tec.secciones.forEach((x) => { x.titulo = txt(x.titulo); x.texto = txt(x.texto); });
     const e = obj(j.propuesta_economica, "propuesta económica");
-    lista(e.partidas, "partidas").forEach((x) => { x.cantidad = num(x.cantidad); x.partida = txt(x.partida); x.descripcion = txt(x.descripcion); x.unidad = x.unidad ? txt(x.unidad) : null; });
-    e.condiciones = Array.isArray(e.condiciones) ? e.condiciones : [];
+    e.partidas = soloObj(lista(e.partidas, "partidas")); e.partidas.forEach((x) => { x.cantidad = num(x.cantidad); x.partida = txt(x.partida); x.descripcion = txt(x.descripcion); x.unidad = x.unidad ? txt(x.unidad) : null; });
+    e.condiciones = Array.isArray(e.condiciones) ? soloObj(e.condiciones) : [];
   } else if (tipo === "presentacion") {
-    lista(j.escritos, "escritos").forEach((x) => { x.id = txt(x.id); x.titulo = txt(x.titulo); x.texto = txt(x.texto); });
-    j.plan = Array.isArray(j.plan) ? j.plan : []; j.checklist_entrega = Array.isArray(j.checklist_entrega) ? j.checklist_entrega : [];
+    const soloObj = (xs) => xs.filter((x) => x && typeof x === "object" && !Array.isArray(x));
+    j.escritos = soloObj(lista(j.escritos, "escritos")); j.escritos.forEach((x) => { x.id = txt(x.id); x.titulo = txt(x.titulo); x.texto = txt(x.texto); });
+    j.plan = Array.isArray(j.plan) ? soloObj(j.plan) : []; j.checklist_entrega = Array.isArray(j.checklist_entrega) ? soloObj(j.checklist_entrega) : [];
   }
   return j;
 }
+
+// Si mientras la IA respondía se cambió de licitación o de documentos, esa respuesta ya no corresponde.
+function vigente(c) { if (c !== (st.corrida || 0)) { const e = new Error("respuesta de un expediente anterior, descartada"); e.viejo = true; throw e; } }
 
 /* ================= Lectura de archivos ================= */
 async function leerArchivo(f) {
@@ -270,6 +279,9 @@ $("#listaDia").addEventListener("change", (e) => {
 // Visto bueno 1: la selección de licitaciones.
 $("#btnVbSeleccion").addEventListener("click", () => {
   st.elegidas = (st.dia?.filas || []).filter((f) => st.sel.has(f[COL.num]));
+  // El caso de demostración sigue disponible como expediente aparte; cualquier otro expediente que ya no esté elegido se limpia.
+  if (st.demoLic && st.actual === st.demoLic && st.datos) st.elegidas = [st.demoLic, ...st.elegidas.filter((f) => f[COL.num] !== st.demoLic[COL.num])];
+  if (st.actual && !st.elegidas.some((f) => f[COL.num] === st.actual[COL.num])) { limpiarExpediente(true); st.actual = null; }
   guardar("bc_elegidas", st.elegidas);
   guardar("bc_vb_seleccion", new Date().toISOString());
   marcarHecho("dia"); pintarElegidas();
@@ -334,6 +346,7 @@ $("#elegidas").addEventListener("click", (e) => {
 
 // Cambiar de licitación o de documentos invalida todo lo que se calculó con los anteriores.
 function limpiarExpediente(conDocumentos) {
+  st.corrida = (st.corrida || 0) + 1;
   Object.assign(st, { datos: null, viab: null, preguntas: [], prop: null, pres: null, estados: {}, checks: {}, precios: {}, cants: {}, iva: 16, vb: {}, clave: null });
   if (conDocumentos) {
     st.textoBases = ""; st.textoActas = ""; st.nombreBases = "";
@@ -361,12 +374,13 @@ $("#archBases").addEventListener("change", async (e) => {
   try {
     aviso(`Leyendo ${f.name}…`);
     const texto = await leerArchivo(f);
-    limpiarExpediente(false); // bases nuevas: el análisis anterior deja de valer
+    const habiaActas = !!st.textoActas;
+    limpiarExpediente(true); // bases nuevas: ni el análisis ni las actas anteriores siguen valiendo
     st.textoBases = texto; st.nombreBases = f.name;
     $("#nomBases").textContent = `${f.name} · ${miles(st.textoBases.length)} caracteres`;
     $("#zonaBases").classList.add("lista");
     $("#btnAnalizar").disabled = false;
-    aviso(`Listo: ${miles(st.textoBases.length)} caracteres leídos.`);
+    aviso(`Listo: ${miles(st.textoBases.length)} caracteres leídos.` + (habiaActas ? " Se quitaron las actas anteriores: súbelas de nuevo si corresponden a estas bases." : ""));
   } catch (err) { aviso(err.message, true); }
 });
 $("#archActas").addEventListener("change", async (e) => {
@@ -381,11 +395,12 @@ $("#archActas").addEventListener("change", async (e) => {
 
 $("#btnAnalizar").addEventListener("click", async () => {
   $("#btnAnalizar").disabled = true;
+  const corrida = st.corrida || 0;
   try {
     const json = await preguntarIA(PROMPT_SISTEMA,
       "=== CONVOCATORIA ===\n" + st.textoBases + (st.textoActas ? "\n\n" + st.textoActas : ""),
       "Analizando la convocatoria (1 a 3 minutos)");
-    validar("analisis", json);
+    vigente(corrida); validar("analisis", json);
     json._meta.documento = st.nombreBases;
     // Análisis nuevo: no se heredan preguntas, precios ni vistos buenos de una corrida anterior del mismo folio.
     const clave = "bc_" + (json.ficha?.numero || "doc");
@@ -393,10 +408,10 @@ $("#btnAnalizar").addEventListener("click", async () => {
     mostrarAnalisis(json, st.textoBases + "\n" + st.textoActas);
     const v = await preguntarIA(PROMPT_VIABILIDAD, `=== PERFIL ===\n${perfilTexto()}\n\n=== ANÁLISIS DE LA CONVOCATORIA ===\n${JSON.stringify(analisisCompacto())}`,
       "Calculando la viabilidad para tu empresa");
-    validar("viabilidad", v);
+    vigente(corrida); validar("viabilidad", v);
     mostrarViabilidad(v);
     aviso("");
-  } catch (err) { aviso("No se pudo analizar: " + err.message, true); }
+  } catch (err) { if (err.viejo) { $("#btnAnalizar").disabled = !st.textoBases; return; } aviso("No se pudo analizar: " + err.message, true); }
   $("#btnAnalizar").disabled = false;
 });
 
@@ -499,7 +514,7 @@ $("#btnPregunta").addEventListener("click", () => {
 // Cada visto bueno guarda la huella de lo que se aprobó; si el contenido cambia, deja de valer.
 function huella(o) { const t = JSON.stringify(o); let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0; return h.toString(16) + "-" + t.length; }
 const huellaJunta = () => huella(st.preguntas.filter((p) => p.incluir).map((p) => [p.numeral, p.pregunta]));
-const huellaFinal = () => huella({ perfil, lic, bases: (st.textoBases || "").length, actas: (st.textoActas || "").length, iva: st.iva, precios: st.precios, cants: st.cants,
+const huellaFinal = () => huella({ junta: huellaJunta(), perfil, lic, bases: (st.textoBases || "").length, actas: (st.textoActas || "").length, iva: st.iva, precios: st.precios, cants: st.cants,
   tec: st.prop?.propuesta_tecnica?.secciones?.map((x) => x.texto), eco: st.prop?.propuesta_economica?.partidas?.map((x) => [x.partida, x.cantidad, x.unidad]),
   esc: st.pres?.escritos?.map((x) => x.texto) });
 function vbVale(cual) {
@@ -519,6 +534,12 @@ function pendientes() {
   if (m.tec + m.esc) l.push(`${m.tec + m.esc} datos por completar [entre corchetes]`);
   if (t.con < t.n) l.push(`${t.n - t.con} partida(s) sin precio`);
   if (t.sinCant) l.push(`${t.sinCant} partida(s) sin cantidad confirmada`);
+  const sinUnidad = (st.prop?.propuesta_economica?.partidas || []).filter((x) => !x.unidad).length;
+  if (sinUnidad) l.push(`${sinUnidad} partida(s) con unidad por confirmar en la convocatoria`);
+  const reqPend = (st.datos?.requisitos || []).filter((r) => !["listo", "na"].includes(st.estados[r.id])).length;
+  if (reqPend) l.push(`${reqPend} requisito(s) de la matriz sin marcar como Listo o No aplica (paso 2)`);
+  const chk = st.pres?.checklist_entrega || [], chkPend = chk.filter((_, i) => !st.checks["c" + i]).length;
+  if (chkPend) l.push(`${chkPend} punto(s) de la verificación final sin marcar`);
   return l;
 }
 function pintarVb() {
@@ -601,7 +622,7 @@ function pintarMatriz() {
     if (r.categoria !== ultima) { html += `<tr class="cat"><td colspan="6">${esc(r.categoria)}</td></tr>`; ultima = r.categoria; }
     const e = st.estados[r.id] || "pendiente";
     html += `<tr class="${e !== "pendiente" ? "hecho" : ""}">
-      <td><select data-id="${r.id}">
+      <td><select data-id="${esc(r.id)}">
         <option value="pendiente" ${e === "pendiente" ? "selected" : ""}>Pendiente</option>
         <option value="listo" ${e === "listo" ? "selected" : ""}>Listo</option>
         <option value="na" ${e === "na" ? "selected" : ""}>No aplica</option></select></td>
@@ -619,12 +640,12 @@ document.addEventListener("change", (e) => {
   if (e.target.matches("#tMatriz select")) {
     st.estados[e.target.dataset.id] = e.target.value;
     localStorage.setItem(st.clave + "_estados", JSON.stringify(st.estados));
-    pintarMatriz(); pintarKPIs();
+    pintarMatriz(); pintarKPIs(); pintarVb();
   }
   if (e.target.matches("[data-check]")) {
     st.checks[e.target.dataset.check] = e.target.checked;
     guardar(st.clave + "_checks", st.checks);
-    pintarPresentar();
+    pintarPresentar(); pintarVb();
   }
 });
 
@@ -660,6 +681,7 @@ $("#formLicitante").addEventListener("input", (e) => { lic[e.target.dataset.lic]
 
 $("#btnPropuesta").addEventListener("click", async () => {
   $("#btnPropuesta").disabled = true;
+  const corrida = st.corrida || 0;
   try {
     // Expediente consolidado: bases + actas de la junta (las actas prevalecen en lo que modifiquen).
     const doc = (st.textoBases || window.DEMO_FUENTE || "") + (st.textoActas ? "\n\n=== ACTAS DE LA JUNTA DE ACLARACIONES (forman parte de la convocatoria y prevalecen sobre las bases en lo que las modifiquen) ===" + st.textoActas : "");
@@ -668,16 +690,16 @@ $("#btnPropuesta").addEventListener("click", async () => {
     const p = await preguntarIA(PROMPT_PROPUESTA,
       `=== PERFIL DE LA EMPRESA ===\n${perfilTexto()}\n\n=== DATOS DEL LICITANTE ===\n${datosLic}\n\n=== CONVOCATORIA ===\n${doc}`,
       "Redactando la propuesta técnica y el formato económico (1 a 3 minutos)");
-    validar("propuesta", p);
+    vigente(corrida); validar("propuesta", p);
     mostrarPropuesta(p);
     const reqs = st.datos.requisitos.map(({ id, categoria, documento, que_pide, numeral, desecha }) => ({ id, categoria, documento, que_pide, numeral, desecha }));
     const r = await preguntarIA(PROMPT_PRESENTACION,
       `=== DATOS DEL LICITANTE ===\n${datosLic}\nFecha de hoy: ${hoy}\n\n=== CALENDARIO ===\n${JSON.stringify(st.datos.calendario)}\n\n=== MATRIZ DE REQUISITOS ===\n${JSON.stringify(reqs)}\n\n=== CONVOCATORIA ===\n${doc}`,
       "Preparando escritos, plan y verificación final (1 a 3 minutos)");
-    validar("presentacion", r);
+    vigente(corrida); validar("presentacion", r);
     mostrarPresentacion(r);
     aviso("");
-  } catch (err) { aviso("No se pudo: " + err.message, true); }
+  } catch (err) { if (err.viejo) { $("#btnPropuesta").disabled = !st.datos; return; } aviso("No se pudo: " + err.message, true); }
   $("#btnPropuesta").disabled = false;
 });
 
@@ -699,12 +721,13 @@ const dinero = (n) => n.toLocaleString("es-MX", { minimumFractionDigits: 2, maxi
 const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100; // importes redondeados a centavos, partida por partida
 // Cantidad de la partida: la de la convocatoria o, si no la trae, la que confirme la persona. Nunca se supone.
 function cantidad(i) { const c = num(st.prop.propuesta_economica.partidas[i].cantidad); return c > 0 ? c : (num(st.cants[i]) > 0 ? num(st.cants[i]) : null); }
-function importe(i) { const pu = parseFloat(st.precios[i]), c = cantidad(i); return pu > 0 && c ? r2(pu * c) : null; }
+const precio = (i) => { const p = num(st.precios[i]); return p !== null && Number.isFinite(p) && p > 0 ? r2(p) : null; };
+function importe(i) { const pu = precio(i), c = cantidad(i); return pu && c ? r2(pu * c) : null; }
 function totales() {
   const ps = st.prop?.propuesta_economica?.partidas || [];
   let sub = 0, con = 0, sinCant = 0;
-  ps.forEach((x, i) => { if (parseFloat(st.precios[i]) > 0) con++; if (!cantidad(i)) sinCant++; const im = importe(i); if (im) sub += im; });
-  sub = r2(sub); const tasa = num(st.iva) ?? 16, iva = r2(sub * tasa / 100);
+  ps.forEach((x, i) => { if (precio(i)) con++; if (!cantidad(i)) sinCant++; const im = importe(i); if (im) sub += im; });
+  sub = r2(sub); const t0 = num(st.iva), tasa = t0 !== null && t0 >= 0 && t0 <= 100 ? t0 : 16, iva = r2(sub * tasa / 100);
   return { sub, iva, total: r2(sub + iva), tasa, con, sinCant, n: ps.length, definitivo: ps.length > 0 && con === ps.length && sinCant === 0 };
 }
 function pintarEconomica() {
@@ -727,10 +750,23 @@ function pintarTotales() {
 }
 $("#tEco").addEventListener("change", (e) => {
   const d = e.target.dataset;
-  if (d.precio !== undefined) { st.precios[d.precio] = e.target.value; guardar(st.clave + "_precios", st.precios); }
-  else if (d.cant !== undefined) { st.cants[d.cant] = e.target.value; guardar(st.clave + "_cants", st.cants); }
-  else if (d.iva !== undefined) { st.iva = num(e.target.value) ?? 16; guardar(st.clave + "_iva", st.iva); }
-  else return;
+  aviso("");
+  if (d.precio !== undefined) {
+    const p = num(e.target.value), ok = p !== null && Number.isFinite(p) && p > 0 && r2(p) > 0;
+    if (e.target.value !== "" && !ok) aviso("Precio no válido: debe ser mayor que cero, con máximo dos decimales. Se dejó sin capturar.", true);
+    else if (ok && r2(p) !== p) aviso("El precio se redondeó a centavos.");
+    st.precios[d.precio] = ok ? String(r2(p)) : ""; e.target.value = st.precios[d.precio];
+    guardar(st.clave + "_precios", st.precios);
+  } else if (d.cant !== undefined) {
+    const c = num(e.target.value), ok = c !== null && Number.isFinite(c) && c > 0;
+    if (e.target.value !== "" && !ok) aviso("Cantidad no válida: debe ser mayor que cero.", true);
+    st.cants[d.cant] = ok ? String(c) : ""; e.target.value = st.cants[d.cant];
+    guardar(st.clave + "_cants", st.cants);
+  } else if (d.iva !== undefined) {
+    const t = num(e.target.value), ok = t !== null && Number.isFinite(t) && t >= 0 && t <= 100;
+    if (!ok) aviso("Tasa de IVA no válida: debe estar entre 0 y 100. Se dejó en 16 %; confírmala en la convocatoria.", true);
+    st.iva = ok ? t : 16; guardar(st.clave + "_iva", st.iva);
+  } else return;
   const i = d.precio ?? d.cant;
   if (i !== undefined) { const im = importe(i); $(`[data-imp="${i}"]`).textContent = im ? dinero(im) : "pendiente"; }
   pintarTotales(); pintarKPIsProp(); pintarVb(); // cambiar precios, cantidades o IVA invalida la aprobación final
@@ -934,7 +970,7 @@ $("#btnDemo").addEventListener("click", async () => {
     if (window.DEMO_RADAR && st.dia) aplicarCalificacion(window.DEMO_RADAR);
     if (window.DEMO) {
       st.nombreBases = window.DEMO._meta?.documento;
-      st.actual = { [COL.num]: window.DEMO.ficha.numero, [COL.nom]: window.DEMO.ficha.objeto, [COL.liga]: "" };
+      st.actual = st.demoLic = { [COL.num]: window.DEMO.ficha.numero, [COL.nom]: window.DEMO.ficha.objeto, [COL.liga]: "" };
       st.elegidas = [st.actual, ...st.elegidas.filter((f) => f[COL.num] !== st.actual[COL.num])];
       pintarElegidas();
       limpiarExpediente(true);
@@ -963,7 +999,7 @@ function descargar(contenido, nombre, tipo) {
   a.href = URL.createObjectURL(new Blob([contenido], { type: tipo })); a.download = nombre; a.click();
 }
 function aviso(t, error) { const e = $("#estado"); e.hidden = !t; e.textContent = t; e.classList.toggle("error", !!error); }
-function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 const sinNum = (t) => String(t || "").replace(/^\s*\d+[.)]\s*/, "");
 const hoyCDMX = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Mexico_City" });
 const ahoraCDMX = () => new Date().toLocaleString("sv-SE", { timeZone: "America/Mexico_City" }).slice(0, 16);

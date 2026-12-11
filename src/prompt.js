@@ -52,7 +52,7 @@ Responde ÚNICAMENTE con un objeto JSON válido, sin texto antes ni después, co
 }
 
 ALCANCE
-- "requisitos": todos los documentos y condiciones que el licitante debe entregar o cumplir para que su proposición sea aceptada (entre 25 y 60 elementos; agrupa los que sean de un mismo anexo). Ordénalos por categoría.
+- "requisitos": todos los documentos y condiciones que el licitante debe entregar o cumplir para que su proposición sea aceptada (todos, sin tope; agrupa solo los que sean de un mismo anexo). Ordénalos por categoría.
 - "calendario": publicación, visita, junta de aclaraciones, presentación y apertura, fallo, firma del contrato, inicio del servicio o entrega.
 - "alertas": de 3 a 8 riesgos para el licitante (plazos muy cortos, requisitos que limitan la libre participación, penas altas, ambigüedades). Para cada una propone la pregunta que conviene hacer en la junta de aclaraciones.`;
 

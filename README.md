@@ -57,14 +57,14 @@ La app no sube ni presenta nada por su cuenta. Hay tres vistos buenos (selecció
 - **Actas de la junta.** Las actas se analizan junto con las bases y también se usan al redactar la propuesta;
   prevalecen sobre las bases en lo que las modifiquen.
 - **Respuestas validadas.** Además de pedir JSON, la app exige la estructura y los tipos de cada respuesta;
-  si viene incompleta se rechaza con un mensaje claro. Todo texto de la IA o de los documentos se escapa antes de mostrarse.
+  si viene incompleta se rechaza con un mensaje claro. El texto de la IA y de los documentos se escapa antes de mostrarse. Es una validación de estructura, no una garantía de que el contenido sea correcto.
 - **Propuesta económica sin supuestos.** Si la convocatoria no trae la cantidad de una partida, queda pendiente
-  hasta que la persona la confirme: no entra al total y el total se marca como parcial. La tasa de IVA es editable.
+  hasta que la persona la confirme: no entra al total y el total se marca como parcial. La tasa de IVA es editable (0 a 100) y los precios se aceptan mayores que cero, con centavos.
   Importes redondeados a centavos por partida.
 - **Referencias comprobadas.** La viabilidad y las preguntas señalan el requisito en que se apoyan
   (R07, R21…); la app comprueba que exista en la matriz. Los aliados que mencione la IA deben estar en mi lista.
 - **Números reales.** Al calificar el listado, solo se aceptan procedimientos que existen en el listado de ComprasMX.
-- **Sin datos inventados.** La IA nunca pone precios, marcas, contratos ni experiencia: lo que falta queda
+- **Instrucción de no inventar.** A la IA se le indica no poner precios, marcas, contratos ni experiencia (es una instrucción, no una garantía: por eso todo se revisa): lo que falta queda
   como `[MARCADOR]` y la app cuenta cuántos hay por completar.
 
 ## Arquitectura

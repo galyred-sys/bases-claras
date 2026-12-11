@@ -97,7 +97,7 @@ window.DEMO_VIAB = {
     "requisito_id": "R34"
    },
    {
-    "punto": "Se trata de una empresa mexicana, por lo que cumple el carácter nacional del procedimiento (la nacionalidad debe manifestarse en el Formato 7).",
+    "punto": "El procedimiento es de carácter nacional: si la empresa es mexicana lo cumple, pero el perfil no lo acredita; debe confirmarse y manifestarse en el Formato 7.",
     "requisito_id": "R01"
    },
    {
