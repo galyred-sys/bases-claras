@@ -290,7 +290,7 @@ function pintarElegidas() {
     `<button class="chip ${st.actual && st.actual[COL.num] === f[COL.num] ? "activa" : ""}" data-elegida="${i}">${esc(f[COL.num])}</button>`).join("");
   const a = st.actual;
   $("#ayudaBases").innerHTML = a
-    ? `<b>${esc(a[COL.nom])}</b><br>Baja las bases con <code>npm run bases -- "${esc(a[COL.liga] || "")}"</code> (tú resuelves el CAPTCHA de ComprasMX) o desde ${a[COL.liga] ? `<a href="${esc(a[COL.liga])}" target="_blank" rel="noopener">su expediente ↗</a>` : "ComprasMX"}, y súbelas aquí.`
+    ? `<b>${esc(a[COL.nom])}</b><br>Baja las bases con <code>npm run bases -- "${esc(a[COL.liga] || "liga del expediente en ComprasMX")}"</code> (tú resuelves el CAPTCHA de ComprasMX) o desde ${a[COL.liga] ? `<a href="${esc(a[COL.liga])}" target="_blank" rel="noopener">su expediente ↗</a>` : "ComprasMX"}, y súbelas aquí.`
     : "Elige licitaciones en el paso 1, o sube directamente una convocatoria.";
 }
 $("#elegidas").addEventListener("click", (e) => {
@@ -434,7 +434,11 @@ function pintarVb() {
   $("#btnWordJunta").disabled = !j; $("#btnAJPropuesta").disabled = !j;
   if (j) marcarHecho("junta");
   $("#chkVbFinal").checked = f; $("#vbFinal").classList.toggle("dado", f);
-  $("#btnPaquete").disabled = !f; $("#btnComprasMX").classList.toggle("deshabilitado", !f);
+  $("#btnPaquete").disabled = !f;
+  const cmx = $("#btnComprasMX"); cmx.classList.toggle("deshabilitado", !f);
+  // Sin visto bueno el enlace no existe: ni con teclado se puede abrir ComprasMX.
+  if (f) { cmx.href = "https://comprasmx.buengobierno.gob.mx/"; cmx.removeAttribute("aria-disabled"); cmx.tabIndex = 0; }
+  else { cmx.removeAttribute("href"); cmx.setAttribute("aria-disabled", "true"); cmx.tabIndex = -1; }
   if (f) marcarHecho("presentar");
 }
 $("#chkVbJunta").addEventListener("change", (e) => {
@@ -578,7 +582,7 @@ function mostrarPropuesta(p) {
   eco.partidas.forEach((x) => (x._v = verificar(x.cita)));
   (eco.condiciones || []).forEach((x) => (x._v = verificar(x.cita)));
   $("#lTecnica").innerHTML = `<h3 style="margin-top:0">${esc(tec.titulo || "Propuesta técnica")}</h3>` + tec.secciones.map((x, i) =>
-    `<div class="sec-tec"><h4>${i + 1}. ${esc(x.titulo)}<span class="espacio"></span>${etiquetaVer(x._v, "secciones", i)}</h4><p>${marcar(esc(x.texto))}</p></div>`).join("");
+    `<div class="sec-tec"><h4>${i + 1}. ${esc(sinNum(x.titulo))}<span class="espacio"></span>${etiquetaVer(x._v, "secciones", i)}</h4><p>${marcar(esc(x.texto))}</p></div>`).join("");
   $("#ecoMoneda").textContent = (eco.moneda ? "Moneda: " + eco.moneda + ". " : "") + (eco.instrucciones || "");
   $("#lCondiciones").innerHTML = (eco.condiciones || []).map((c, i) => `<div class="item exp"><span>${esc(c.texto)}</span>${etiquetaVer(c._v, "condiciones", i)}</div>`).join("") || "<p>—</p>";
   pintarEconomica(); pintarKPIsProp();
@@ -659,7 +663,7 @@ function docWord(escritos) {
 const slug = (t) => String(t || "licitacion").replace(/\W+/g, "_");
 function wordTecnica() {
   const tec = st.prop.propuesta_tecnica;
-  return docWord([{ titulo: tec.titulo || "Propuesta técnica", texto: tec.secciones.map((x, i) => `${i + 1}. ${x.titulo.toUpperCase()}\n\n${x.texto}`).join("\n\n") }]);
+  return docWord([{ titulo: tec.titulo || "Propuesta técnica", texto: tec.secciones.map((x, i) => `${i + 1}. ${sinNum(x.titulo).toUpperCase()}\n\n${x.texto}`).join("\n\n") }]);
 }
 function wordEconomica() {
   const eco = st.prop.propuesta_economica, t = totales(), f = st.datos.ficha || {};
@@ -835,6 +839,7 @@ function descargar(contenido, nombre, tipo) {
 }
 function aviso(t, error) { const e = $("#estado"); e.hidden = !t; e.textContent = t; e.classList.toggle("error", !!error); }
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+const sinNum = (t) => String(t || "").replace(/^\s*\d+[.)]\s*/, "");
 function miles(n) { return Number(n || 0).toLocaleString("es-MX"); }
 function fechaLarga(f) {
   const [a, m, d] = f.split("-").map(Number);
