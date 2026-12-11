@@ -91,12 +91,36 @@ const filas = unicos.map((r) => ({
 
 const dir = path.join(AQUI, "salida");
 fs.mkdirSync(dir, { recursive: true });
-const hoy = new Date().toISOString().slice(0, 10);
+const hoy = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Mexico_City" }); // AAAA-MM-DD en hora de México
+if (process.env.DEPURAR) console.log("\nCampos del listado:", Object.keys(unicos[0]).join(", "));
+
+// ¿Cuáles son NUEVAS? Las que no estaban en la corrida anterior (el listado público no trae
+// fecha de publicación). La primera corrida solo fija la línea base.
+const datosDir = path.join(AQUI, "..", "datos");
+fs.mkdirSync(datosDir, { recursive: true });
+const archivoHoy = path.join(datosDir, "licitaciones-hoy.json");
+let previos = null, fechaPrevia = null;
+try {
+  const ant = JSON.parse(fs.readFileSync(archivoHoy, "utf8"));
+  // Si ya se corrió hoy, se conserva la base de comparación de la primera corrida del día.
+  previos = new Set(ant.fecha === hoy ? ant.conocidos_antes || [] : ant.filas.map((f) => f["Número de procedimiento"]));
+  fechaPrevia = ant.fecha === hoy ? ant.comparado_con : ant.fecha;
+  if (ant.fecha === hoy && !ant.conocidos_antes) previos = null;
+} catch {}
+for (const f of filas) f["Nueva"] = previos && !previos.has(f["Número de procedimiento"]) ? "Sí" : "";
+const nuevas = filas.filter((f) => f["Nueva"]).length;
+
 const csvCelda = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
-const csv = "﻿" + [Object.keys(filas[0]), ...filas.map(Object.values)].map((f) => f.map(csvCelda).join(",")).join("\r\n");
+const csv = "\ufeff" + [Object.keys(filas[0]), ...filas.map(Object.values)].map((f) => f.map(csvCelda).join(",")).join("\r\n");
 const archivo = path.join(dir, `ComprasMX_vigentes_${hoy}.csv`);
 fs.writeFileSync(archivo, csv);
-fs.writeFileSync(archivo.replace(/\.csv$/, ".json"), JSON.stringify({ consultado: new Date().toISOString(), fuente: SITIO, filas }, null, 1));
-console.log(`\n✔ ${filas.length} procedimientos guardados en ${archivo}`);
-console.log("  Súbelo en la etapa 1 · Radar de la app.");
+const salida = { fecha: hoy, consultado: new Date().toISOString(), fuente: SITIO, comparado_con: fechaPrevia,
+  criterio_nuevas: previos ? "No estaban en la corrida anterior" : "Primera corrida: línea base, mañana se marcan las nuevas", nuevas, filas };
+fs.writeFileSync(archivo.replace(/\.csv$/, ".json"), JSON.stringify(salida, null, 1));
+// Archivo del día que lee la app (pantalla 1 · Licitaciones del día).
+if (maxPag === Infinity) fs.writeFileSync(archivoHoy, JSON.stringify({ ...salida, conocidos_antes: previos ? [...previos] : undefined }));
+else console.log("  (corrida parcial: no se actualiza el archivo del día)");
+console.log(`\n✔ ${filas.length} procedimientos vigentes · ${nuevas} nuevos (${salida.criterio_nuevas.toLowerCase()})`);
+console.log(`  Excel: ${archivo}`);
+console.log(`  La app los muestra en "Licitaciones del día" (datos/licitaciones-hoy.json).`);
 await navegador.close();

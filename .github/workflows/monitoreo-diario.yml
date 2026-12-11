@@ -1,0 +1,30 @@
+# Monitoreo diario de ComprasMX: cada mañana corre el robot, marca las licitaciones nuevas
+# y publica datos/licitaciones-hoy.json, que la app muestra en "Licitaciones del día".
+# Solo lee el sitio público, a ritmo de persona. Si el portal pide un reto (CAPTCHA), el robot
+# se detiene y no publica nada: en ese caso se corre en la computadora con `npm run radar -- --ver`.
+name: Monitoreo diario de ComprasMX
+on:
+  schedule:
+    - cron: "0 13 * * *" # 7:00 a.m. hora del centro de México
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run radar
+      - name: Publicar el listado del día
+        run: |
+          git config user.name "Monitoreo Bases Claras"
+          git config user.email "actions@users.noreply.github.com"
+          git add datos/licitaciones-hoy.json
+          git diff --cached --quiet || git commit -m "Monitoreo ComprasMX $(TZ=America/Mexico_City date +%F)"
+          git push

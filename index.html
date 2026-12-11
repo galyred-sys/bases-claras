@@ -19,52 +19,89 @@
     </div>
   </div>
   <div class="acciones">
-    <button id="btnConfig" class="secundario">⚙ Modelo de IA</button>
     <button id="btnDemo" class="secundario">Ver demo</button>
+    <button id="btnConfig" class="secundario" title="Modelo de IA">⚙ IA</button>
   </div>
 </header>
 
 <nav class="pasos">
-  <button data-paso="radar" class="activo"><b>1</b> Radar de oportunidades</button>
-  <button data-paso="analisis"><b>2</b> Análisis de bases</button>
-  <button data-paso="presentacion"><b>3</b> Hasta la presentación</button>
+  <button data-paso="config" class="conf">⚙ Mi empresa</button>
+  <button data-paso="dia" class="activo"><b>1</b> Licitaciones del día</button>
+  <button data-paso="viabilidad"><b>2</b> Resumen y viabilidad</button>
+  <button data-paso="junta"><b>3</b> Junta de aclaraciones</button>
+  <button data-paso="propuesta"><b>4</b> Propuesta técnica y económica</button>
+  <button data-paso="presentar"><b>5</b> Presentación en ComprasMX</button>
 </nav>
+<div class="guia" id="guia"></div>
 
 <main>
 <div id="estado" class="estado" hidden></div>
 
-<!-- ================= 1. RADAR ================= -->
-<section id="paso-radar" class="paso">
+<!-- ================= CONFIGURACIÓN: MI EMPRESA ================= -->
+<section id="paso-config" class="paso" hidden>
   <div class="tarjeta">
-    <h2>Busca oportunidades en ComprasMX</h2>
-    <p class="nota">En <a href="https://comprasmx.buengobierno.gob.mx/sitiopublico/#/" target="_blank" rel="noopener">el sitio público de ComprasMX</a> filtra los procedimientos vigentes y exporta el listado a Excel. Súbelo aquí: la IA lo compara con el perfil de tu empresa.</p>
+    <h2>1 · Materias de mi interés</h2>
+    <p class="nota">Palabras o frases separadas por coma. Con ellas se filtran las licitaciones del día.</p>
+    <textarea id="cfgMaterias" rows="2" class="ancho"></textarea>
+  </div>
+  <div class="tarjeta">
+    <h2>2 · Perfil de mi empresa</h2>
     <div class="rejilla2">
-      <label class="campo">Giro y capacidades de tu empresa
-        <textarea id="perfilGiro" rows="4"></textarea>
+      <label class="campo">Tipo de empresa
+        <input id="cfgTipo" placeholder="Persona moral, pequeña empresa (MIPYME)…">
       </label>
-      <label class="campo">Preferencias y límites
-        <textarea id="perfilPref" rows="4"></textarea>
+      <label class="campo">Giro
+        <input id="cfgGiro">
       </label>
-    </div>
-    <div class="rejilla2">
-      <label class="zona" id="zonaListado">
-        <input type="file" id="archListado" accept=".xlsx,.xls,.csv">
-        <strong>Listado exportado de ComprasMX</strong>
-        <span id="nomListado">Excel o CSV</span>
+      <label class="campo">Capacidad <small>personal, cobertura, capital, montos que puede atender</small>
+        <textarea id="cfgCapacidad" rows="3"></textarea>
       </label>
-      <div class="centrar"><button id="btnRadar" class="primario" disabled>Buscar oportunidades</button></div>
+      <label class="campo">Experiencia <small>contratos, clientes, años, certificaciones</small>
+        <textarea id="cfgExperiencia" rows="3"></textarea>
+      </label>
     </div>
   </div>
-  <div id="resRadar" hidden>
-    <div class="tarjeta"><p id="radarResumen" class="resumen"></p></div>
-    <div id="listaOpor" class="opor"></div>
+  <div class="tarjeta">
+    <h2>3 · Mis aliados</h2>
+    <p class="nota">Con quién cuento y qué puede aportar cada uno. La viabilidad se calcula con ellos.</p>
+    <div id="aliados"></div>
+    <button id="btnAliado" class="secundario">+ Agregar aliado</button>
+  </div>
+  <div class="tarjeta">
+    <h2>Datos del licitante para los escritos</h2>
+    <p class="nota">Lo que dejes vacío queda como [MARCADOR] en los documentos. Todo se guarda solo en este navegador.</p>
+    <div class="rejilla3" id="formLicitante"></div>
+  </div>
+  <div class="siguiente"><button class="primario" data-ir="dia">Guardar y ver las licitaciones del día →</button></div>
+</section>
+
+<!-- ================= 1. LICITACIONES DEL DÍA ================= -->
+<section id="paso-dia" class="paso">
+  <div class="tarjeta">
+    <div class="filtros">
+      <h2 style="margin:0">Licitaciones del día en mis materias</h2>
+      <span class="espacio"></span>
+      <label class="chk"><input type="checkbox" id="soloNuevas"> Solo las nuevas</label>
+      <button id="btnCalificar" class="secundario" disabled>Calificar con IA</button>
+      <label class="secundario boton" title="Sube un listado exportado de ComprasMX">Subir listado<input type="file" id="archListado" accept=".xlsx,.xls,.csv,.json" hidden></label>
+    </div>
+    <p class="nota" id="diaEstado">Cargando el monitoreo diario de ComprasMX…</p>
+    <p class="resumen" id="radarResumen" hidden></p>
+  </div>
+  <div id="listaDia" class="opor"></div>
+  <div class="barra-sel" id="barraSel" hidden>
+    <span id="selCuenta"></span>
+    <span class="espacio"></span>
+    <button id="btnVbSeleccion" class="primario">Doy mi visto bueno a esta selección →</button>
   </div>
 </section>
 
-<!-- ================= 2. ANÁLISIS ================= -->
-<section id="paso-analisis" class="paso" hidden>
+<!-- ================= 2. RESUMEN Y VIABILIDAD ================= -->
+<section id="paso-viabilidad" class="paso" hidden>
   <div class="tarjeta">
-    <h2>Sube la convocatoria <span id="elegida" class="elegida"></span></h2>
+    <h2>Convocatoria a analizar</h2>
+    <div id="elegidas" class="chips"></div>
+    <p class="nota" id="ayudaBases">Descarga las bases desde ComprasMX y súbelas aquí.</p>
     <div class="rejilla2">
       <label class="zona" id="zonaBases">
         <input type="file" id="archBases" accept=".pdf,.docx,.txt">
@@ -77,19 +114,23 @@
         <span id="nomActas">Forman parte de la convocatoria</span>
       </label>
     </div>
-    <button id="btnAnalizar" class="primario" disabled>Analizar convocatoria</button>
+    <button id="btnAnalizar" class="primario" disabled>Resumir y analizar viabilidad</button>
   </div>
 
   <div id="resultado" hidden>
+    <div class="veredicto" id="veredicto" hidden></div>
     <div class="tarjeta ficha" id="ficha"></div>
     <div class="kpis" id="kpis"></div>
     <nav class="pestanas">
-      <button data-p="matriz" class="activa">Matriz de cumplimiento</button>
-      <button data-p="calendario">Calendario</button>
+      <button data-p="resumen" class="activa">Resumen</button>
+      <button data-p="viab">Viabilidad</button>
+      <button data-p="matriz">Matriz de cumplimiento</button>
+      <button data-p="calendario">Fechas clave</button>
       <button data-p="garantias">Garantías y penas</button>
-      <button data-p="alertas">Alertas y preguntas para la junta</button>
     </nav>
-    <div class="panel" id="p-matriz">
+    <div class="panel" id="p-resumen"><div id="lResumen"></div></div>
+    <div class="panel" id="p-viab" hidden><div id="lViab"></div></div>
+    <div class="panel" id="p-matriz" hidden>
       <div class="filtros">
         <input id="buscar" placeholder="Buscar requisito…">
         <select id="fCategoria"><option value="">Todas las categorías</option></select>
@@ -110,35 +151,93 @@
       <h3>Garantías</h3><div id="lGarantias" class="lista"></div>
       <h3>Penas convencionales y deducciones</h3><div id="lPenas" class="lista"></div>
     </div>
-    <div class="panel" id="p-alertas" hidden><div id="lAlertas" class="lista"></div></div>
     <p class="pie" id="meta"></p>
-    <div class="siguiente"><button class="primario" data-ir="presentacion">Siguiente: preparar la presentación →</button></div>
+    <div class="siguiente">
+      <button class="secundario" id="btnNoParticipo">No participo en esta</button>
+      <button class="primario" id="btnSiParticipo">Sí participo: preparar la junta de aclaraciones →</button>
+    </div>
   </div>
 </section>
 
-<!-- ================= 3. PRESENTACIÓN ================= -->
-<section id="paso-presentacion" class="paso" hidden>
-  <div class="tarjeta">
-    <h2>Datos del licitante</h2>
-    <p class="nota">Se usan para llenar los escritos. Lo que dejes vacío queda como [MARCADOR] para completarlo después. Se guardan solo en este navegador.</p>
-    <div class="rejilla3" id="formLicitante"></div>
-    <button id="btnPresentacion" class="primario" disabled>Preparar todo para presentar</button>
-    <span class="nota" id="notaPres">Primero analiza la convocatoria (paso 2).</span>
+<!-- ================= 3. JUNTA DE ACLARACIONES ================= -->
+<section id="paso-junta" class="paso" hidden>
+  <div class="tarjeta" id="juntaVacia"><p class="nota" style="margin:0">Primero analiza una convocatoria en el paso 2.</p></div>
+  <div id="resJunta" hidden>
+    <div class="tarjeta">
+      <h2>Preguntas para la junta de aclaraciones <span class="elegida" id="juntaNum"></span></h2>
+      <p class="nota" id="juntaFecha"></p>
+      <p class="nota">Edita el texto, quita las que no quieras o agrega las tuyas. Nada se envía: tú las presentas en ComprasMX.</p>
+      <div id="lPreguntas"></div>
+      <button id="btnPregunta" class="secundario">+ Agregar pregunta</button>
+    </div>
+    <div class="vb" id="vbJunta">
+      <label><input type="checkbox" id="chkVbJunta"> <b>Revisé las preguntas y doy mi visto bueno.</b></label>
+      <span class="espacio"></span>
+      <button id="btnWordJunta" class="secundario" disabled>Descargar escrito de preguntas (Word)</button>
+      <button class="primario" data-ir="propuesta" id="btnAJPropuesta" disabled>Siguiente: propuesta →</button>
+    </div>
   </div>
+</section>
 
-  <div id="resPres" hidden>
-    <div class="kpis" id="kpisPres"></div>
+<!-- ================= 4. PROPUESTA TÉCNICA Y ECONÓMICA ================= -->
+<section id="paso-propuesta" class="paso" hidden>
+  <div class="tarjeta">
+    <h2>Propuesta técnica y económica <span class="elegida" id="propNum"></span></h2>
+    <p class="nota">La IA redacta el borrador técnico siguiendo el anexo de la convocatoria, arma el formato económico con las partidas que se piden y prepara los escritos legales. <b>Los precios los capturas tú:</b> la app nunca inventa precios, marcas ni experiencia.</p>
+    <button id="btnPropuesta" class="primario" disabled>Preparar la propuesta</button>
+    <span class="nota" id="notaProp">Primero analiza la convocatoria (paso 2).</span>
+  </div>
+  <div id="resProp" hidden>
+    <div class="kpis" id="kpisProp"></div>
     <nav class="pestanas">
-      <button data-p="plan" class="activa">Plan de trabajo</button>
+      <button data-p="tecnica" class="activa">Propuesta técnica</button>
+      <button data-p="economica">Propuesta económica</button>
       <button data-p="escritos">Escritos y manifiestos</button>
-      <button data-p="entrega">Checklist de entrega</button>
+      <button data-p="plan">Plan de trabajo</button>
     </nav>
-    <div class="panel" id="p-plan"><div id="lPlan" class="linea"></div></div>
+    <div class="panel" id="p-tecnica">
+      <div class="filtros"><span class="espacio"></span><button id="btnWordTecnica" class="secundario">Descargar en Word</button></div>
+      <div id="lTecnica"></div>
+    </div>
+    <div class="panel" id="p-economica" hidden>
+      <div class="filtros"><span id="ecoMoneda" class="nota" style="margin:0"></span><span class="espacio"></span>
+        <button id="btnCSVEco" class="secundario">Excel (CSV)</button><button id="btnWordEco" class="secundario">Descargar en Word</button></div>
+      <table class="tabla" id="tEco">
+        <thead><tr><th>Partida</th><th>Descripción</th><th>Unidad</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th><th>Cita</th></tr></thead>
+        <tbody></tbody>
+        <tfoot></tfoot>
+      </table>
+      <h3>Condiciones de la oferta económica</h3><div id="lCondiciones" class="lista"></div>
+    </div>
     <div class="panel" id="p-escritos" hidden>
       <div class="filtros"><span class="espacio"></span><button id="btnWordTodos" class="secundario">Descargar todos en Word</button></div>
       <div id="lEscritos"></div>
     </div>
-    <div class="panel" id="p-entrega" hidden><div id="lEntrega" class="lista"></div></div>
+    <div class="panel" id="p-plan" hidden><div id="lPlan" class="linea"></div></div>
+    <div class="siguiente"><button class="primario" data-ir="presentar">Siguiente: revisión final y presentación →</button></div>
+  </div>
+</section>
+
+<!-- ================= 5. PRESENTACIÓN EN COMPRASMX ================= -->
+<section id="paso-presentar" class="paso" hidden>
+  <div class="tarjeta" id="presVacia"><p class="nota" style="margin:0">Primero prepara la propuesta en el paso 4.</p></div>
+  <div id="resPres" hidden>
+    <div class="kpis" id="kpisPres"></div>
+    <div class="tarjeta">
+      <h2>Expediente de la proposición <span class="elegida" id="presNum"></span></h2>
+      <div id="lExpediente" class="lista"></div>
+    </div>
+    <div class="tarjeta">
+      <h2>Verificación final antes de enviar</h2>
+      <div id="lEntrega" class="lista"></div>
+    </div>
+    <div class="vb" id="vbFinal">
+      <label><input type="checkbox" id="chkVbFinal"> <b>Revisé la propuesta final y autorizo presentarla.</b></label>
+      <span class="espacio"></span>
+      <button id="btnPaquete" class="secundario" disabled>Descargar el paquete</button>
+      <a id="btnComprasMX" class="primario boton deshabilitado" href="https://comprasmx.buengobierno.gob.mx/" target="_blank" rel="noopener">Abrir ComprasMX para presentar ↗</a>
+    </div>
+    <p class="nota">La app deja todo listo y te lleva a ComprasMX. El envío y la firma con tu e.firma los haces tú dentro del portal: la app no guarda tu e.firma ni presenta nada sin tu autorización.</p>
   </div>
 </section>
 </main>
@@ -167,6 +266,7 @@
         <option value="anthropic/claude-sonnet-5.5">Claude Sonnet 5.5 (recomendado)</option>
         <option value="anthropic/claude-opus-5.5">Claude Opus 5.5 (más fino)</option>
         <option value="google/gemini-3.8-flash">Gemini 3.8 Flash (más rápido)</option>
+        <option value="meta/muse-ember-1.1:free">Muse (gratuito)</option>
       </select>
     </label>
   </div>
