@@ -492,7 +492,7 @@ function pintarJunta() {
     : "La convocatoria no indica la fecha de la junta de aclaraciones.";
   $("#lPreguntas").innerHTML = st.preguntas.map((p, i) => `<div class="preg-ed ${p.incluir ? "" : "fuera"}">
     <input type="checkbox" data-preg="${i}" data-k="incluir" ${p.incluir ? "checked" : ""} title="Incluir">
-    <div><input type="text" data-preg="${i}" data-k="numeral" value="${esc(p.numeral || "")}" placeholder="Numeral / anexo"><small>${esc(p.tema || "Pregunta propia")}</small></div>
+    <div><input type="text" data-preg="${i}" data-k="numeral" value="${esc(p.numeral || "")}" title="${esc(p.numeral || "")}" placeholder="Numeral / anexo"><small>${esc(p.tema || "Pregunta propia")}</small></div>
     <textarea data-preg="${i}" data-k="pregunta">${esc(p.pregunta || "")}</textarea>
     <div>${refReq(p.requisito_id)}</div></div>`).join("");
   pintarVb();
@@ -863,7 +863,7 @@ function pintarPresentar() {
   const dias = apertura ? Math.ceil((new Date(apertura.fecha) - new Date(hoyCDMX())) / 864e5) : null;
   const vbs = [leer("bc_vb_seleccion", null), vbVale("junta"), vbVale("final")].filter(Boolean).length;
   $("#kpisPres").innerHTML = `
-    <div class="kpi"><b style="color:${dias !== null && dias < 5 ? "var(--mal)" : "var(--tinta)"}">${dias === null ? "—" : dias < 0 ? "Pasó" : dias}</b><span>${dias !== null && dias >= 0 ? "días para la presentación y apertura" : "presentación y apertura"}</span></div>
+    <div class="kpi"><b style="color:${dias !== null && dias >= 0 && dias < 5 ? "var(--mal)" : dias !== null && dias < 0 ? "var(--suave)" : "var(--tinta)"}${dias !== null && dias < 0 ? ";font-size:20px;line-height:1.6" : ""}">${dias === null ? "—" : dias < 0 ? "Fecha vencida" : dias}</b><span>${dias !== null && dias >= 0 ? "días para la presentación y apertura" : dias !== null ? "la presentación y apertura de esta convocatoria ya pasó" : "presentación y apertura"}</span></div>
     <div class="kpi"><b>${listos}/${rs.length}</b><span>requisitos de la matriz listos</span><div class="barra-av"><i style="width:${rs.length ? (listos / rs.length) * 100 : 0}%"></i></div></div>
     <div class="kpi"><b>${hechos}/${ch}</b><span>verificación final</span><div class="barra-av"><i style="width:${ch ? (hechos / ch) * 100 : 0}%"></i></div></div>
     <div class="kpi"><b style="color:${vbs === 3 ? "var(--ok)" : "var(--med)"}">${vbs}/3</b><span>vistos buenos: selección, preguntas y propuesta final</span></div>`;
