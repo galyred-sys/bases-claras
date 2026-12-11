@@ -16,7 +16,7 @@ const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? d
 const st = {
   dia: null, calif: {}, sel: new Set(leer("bc_sel", [])), elegidas: leer("bc_elegidas", []), actual: null,
   textoBases: "", textoActas: "", datos: null, viab: null, preguntas: [], prop: null, pres: null,
-  estados: {}, checks: {}, precios: {}, vb: {},
+  estados: {}, checks: {}, precios: {}, cants: {}, iva: 16, vb: {},
 };
 let fuenteN = "", fuenteL = "", fuentePal = "", mapaPal = [];
 
@@ -100,6 +100,34 @@ async function preguntarIA(sistema, usuario, etiqueta) {
     json._meta = { modelo, segundos: Math.round((Date.now() - t0) / 1000), uso: j.usage };
     return json;
   } finally { clearInterval(reloj); }
+}
+
+// JSON válido no basta: cada operación exige su estructura. Si no cumple, se rechaza con un mensaje claro.
+function validar(tipo, j) {
+  const falla = (m) => { throw new Error("la respuesta de la IA vino incompleta (" + m + "). Intenta de nuevo."); };
+  const lista = (x, m) => (Array.isArray(x) ? x : falla(m)), obj = (x, m) => (x && typeof x === "object" && !Array.isArray(x) ? x : falla(m));
+  const txt = (x) => (typeof x === "string" ? x : x == null ? "" : String(x));
+  if (!j || typeof j !== "object") falla("sin objeto");
+  if (tipo === "analisis") {
+    obj(j.ficha, "ficha");
+    lista(j.requisitos, "requisitos").forEach((r, i) => { if (!r || typeof r.id !== "string") falla("requisito " + (i + 1)); r.cita = txt(r.cita); });
+    for (const g of ["calendario", "garantias", "penas", "alertas"]) j[g] = Array.isArray(j[g]) ? j[g].filter((x) => x && typeof x === "object") : [];
+    j.calendario.forEach((e) => { if (e.fecha && !/^\d{4}-\d{2}-\d{2}$/.test(e.fecha)) e.fecha = null; });
+  } else if (tipo === "viabilidad") {
+    const v = obj(j.viabilidad, "viabilidad"); obj(j.resumen, "resumen");
+    const p = num(v.puntaje); v.puntaje = p === null ? null : Math.max(0, Math.min(100, Math.round(p)));
+    for (const k of ["a_favor", "en_contra", "que_falta", "aliados"]) v[k] = Array.isArray(v[k]) ? v[k].filter((x) => x && typeof x === "object") : [];
+    j.preguntas_junta = lista(j.preguntas_junta || [], "preguntas").filter((x) => x && typeof x.pregunta === "string");
+  } else if (tipo === "propuesta") {
+    lista(obj(j.propuesta_tecnica, "propuesta técnica").secciones, "secciones").forEach((x) => { x.titulo = txt(x.titulo); x.texto = txt(x.texto); });
+    const e = obj(j.propuesta_economica, "propuesta económica");
+    lista(e.partidas, "partidas").forEach((x) => { x.cantidad = num(x.cantidad); x.partida = txt(x.partida); x.descripcion = txt(x.descripcion); x.unidad = x.unidad ? txt(x.unidad) : null; });
+    e.condiciones = Array.isArray(e.condiciones) ? e.condiciones : [];
+  } else if (tipo === "presentacion") {
+    lista(j.escritos, "escritos").forEach((x) => { x.id = txt(x.id); x.titulo = txt(x.titulo); x.texto = txt(x.texto); });
+    j.plan = Array.isArray(j.plan) ? j.plan : []; j.checklist_entrega = Array.isArray(j.checklist_entrega) ? j.checklist_entrega : [];
+  }
+  return j;
 }
 
 /* ================= Lectura de archivos ================= */
@@ -186,15 +214,17 @@ async function cargarDia() {
 
 function materias() { return perfil.materias.split(/[,\n;]+/).map((m) => m.trim()).filter(Boolean); }
 function coincide(nombre, mats) {
-  const n = " " + sinAcentos(nombre).replace(/[^a-z0-9]+/g, " ") + " ";
+  // "Servidores públicos" son personas, no equipos: se quita antes de comparar para no dar falsos positivos.
+  const n = " " + sinAcentos(nombre).replace(/[^a-z0-9]+/g, " ").replace(/\b(servidor(es|as|a)?|persona(s)?) public[oa]s?\b/g, " ") + " ";
   return mats.filter((m) => n.includes(" " + sinAcentos(m).replace(/[^a-z0-9]+/g, " ").trim() + " "));
 }
 
 function pintarDia() {
   if (!st.dia) { $("#listaDia").innerHTML = ""; $("#barraSel").hidden = true; return; }
-  const mats = materias(), hoy = new Date().toLocaleDateString("sv-SE");
+  const mats = materias(), ahora = ahoraCDMX();
+  // Se descartan las que ya pasaron su presentación y apertura (fecha Y hora, horario de CDMX).
   let filas = st.dia.filas.map((f) => ({ f, m: coincide(f[COL.nom], mats) })).filter((x) => x.m.length)
-    .filter((x) => !x.f[COL.ap] || x.f[COL.ap].slice(0, 10) >= hoy);
+    .filter((x) => !x.f[COL.ap] || (x.f[COL.ap].length > 10 ? x.f[COL.ap].slice(0, 16) >= ahora : x.f[COL.ap].slice(0, 10) >= ahora.slice(0, 10)));
   const nNuevas = filas.filter((x) => x.f[COL.nueva]).length;
   if ($("#soloNuevas").checked) filas = filas.filter((x) => x.f[COL.nueva]);
   filas.sort((a, b) => (b.f[COL.nueva] ? 1 : 0) - (a.f[COL.nueva] ? 1 : 0)
@@ -203,15 +233,17 @@ function pintarDia() {
   st.listaDia = filas.map((x) => x.f);
   const cuando = st.dia.consultado ? new Date(st.dia.consultado).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Mexico_City" }) : st.dia.fecha;
   $("#diaEstado").innerHTML = `Monitoreo de ComprasMX del <b>${esc(cuando)}</b>: ${miles(st.dia.filas.length)} procedimientos vigentes` +
-    (st.dia.comparado_con ? ` · <b>${st.dia.nuevas ?? 0} nuevos</b> respecto de ${esc(st.dia.comparado_con)}` : " · primera corrida (mañana se marcan los nuevos)") +
-    `. En tus materias: <b>${filas.length}</b>${nNuevas ? ` (${nNuevas} nuevos)` : ""}. <a href="#" data-ir="config">Cambiar materias</a>`;
+    (st.dia.comparado_con ? ` · <b>${num(st.dia.nuevas) ?? 0} detectados</b> desde ${esc(st.dia.comparado_con)}` : " · primera corrida (mañana se marcan los nuevos)") +
+    `. En tus materias: <b>${filas.length}</b>${nNuevas ? ` (${nNuevas} recién detectados)` : ""}. <a href="#" data-ir="config">Cambiar materias</a>` +
+    `<br><span class="nota">"Nueva" = no estaba en la corrida anterior del robot; ComprasMX no publica la fecha de publicación en su listado.</span>` +
+    (horasDesde(st.dia.consultado) > 24 ? `<br><b style="color:var(--mal)">⚠ Este listado tiene más de 24 horas: vuelve a correr el monitoreo antes de decidir.</b>` : "");
   const clase = { "Va": "va", "Revisar": "revisar", "No va": "nova" };
   $("#listaDia").innerHTML = filas.slice(0, 80).map(({ f, m }) => {
     const num = f[COL.num], c = st.calif[num], sel = st.sel.has(num);
     return `<div class="op lic ${sel ? "sel" : ""}">
       <input type="checkbox" data-sel="${esc(num)}" ${sel ? "checked" : ""} title="Me interesa">
       <div class="af">${c ? `<b style="color:${c.afinidad >= 70 ? "var(--ok)" : c.afinidad >= 45 ? "var(--med)" : "var(--suave)"}">${c.afinidad}</b><span>afinidad</span>` : ""}</div>
-      <div><div class="num">${esc(num)}${f[COL.nueva] ? '<span class="nueva">NUEVA</span>' : ""}</div>
+      <div><div class="num">${esc(num)}${f[COL.nueva] ? '<span class="nueva" title="No estaba en la corrida anterior del robot">NUEVA</span>' : ""}</div>
         <h4>${esc(f[COL.nom])}</h4>
         <p class="nota" style="margin:0">${esc([f[COL.uc] || f[COL.dep], f[COL.tipo], f[COL.car], f[COL.ent]].filter(Boolean).join(" · "))}</p>
         <p style="font-size:13px">${f[COL.ja] ? "Junta de aclaraciones: <b>" + esc(f[COL.ja]) + "</b> · " : ""}Presentación y apertura: <b>${esc(f[COL.ap] || "por definir")}</b></p>
@@ -251,7 +283,7 @@ $("#btnCalificar").addEventListener("click", async () => {
   try {
     const cols = [COL.num, COL.nom, COL.uc, COL.tipo, COL.contr, COL.car, COL.ja, COL.ap, COL.ent];
     const tabla = [cols.join(" | "), ...st.listaDia.slice(0, 150).map((f) => cols.map((c) => String(f[c] || "").replace(/\s+/g, " ")).join(" | "))].join("\n");
-    const r = await preguntarIA(PROMPT_RADAR, `=== PERFIL ===\n${perfilTexto()}\nFecha de hoy: ${new Date().toLocaleDateString("sv-SE")}\n\n=== LISTADO COMPRASMX ===\n${tabla}`, "Calificando oportunidades");
+    const r = await preguntarIA(PROMPT_RADAR, `=== PERFIL ===\n${perfilTexto()}\nFecha de hoy: ${hoyCDMX()}\n\n=== LISTADO COMPRASMX ===\n${tabla}`, "Calificando oportunidades");
     aplicarCalificacion(r); aviso("");
   } catch (err) { aviso("No se pudo: " + err.message, true); }
   $("#btnCalificar").disabled = false;
@@ -275,7 +307,7 @@ $("#archListado").addEventListener("change", async (e) => {
       const filas = XLSX.utils.sheet_to_json(libro.Sheets[libro.SheetNames[0]], { header: 1, raw: false, defval: "" }).filter((r) => r.some((c) => String(c).trim()));
       const ini = Math.max(0, filas.findIndex((r) => r.filter((c) => String(c).trim()).length >= 4));
       const enc = filas[ini].map((c) => String(c).trim());
-      st.dia = { fecha: new Date().toLocaleDateString("sv-SE"), consultado: null,
+      st.dia = { fecha: hoyCDMX(), consultado: null,
         filas: filas.slice(ini + 1).map((r) => Object.fromEntries(enc.map((c, i) => [c, String(r[i] ?? "").trim()]))) };
     }
     st.calif = {}; pintarDia();
@@ -295,15 +327,42 @@ function pintarElegidas() {
 }
 $("#elegidas").addEventListener("click", (e) => {
   const b = e.target.closest("[data-elegida]"); if (!b) return;
-  st.actual = st.elegidas[b.dataset.elegida]; pintarElegidas();
+  const nueva = st.elegidas[b.dataset.elegida];
+  if (st.actual && nueva[COL.num] !== st.actual[COL.num]) limpiarExpediente(true); // cada licitación es un expediente aparte
+  st.actual = nueva; pintarElegidas();
 });
+
+// Cambiar de licitación o de documentos invalida todo lo que se calculó con los anteriores.
+function limpiarExpediente(conDocumentos) {
+  Object.assign(st, { datos: null, viab: null, preguntas: [], prop: null, pres: null, estados: {}, checks: {}, precios: {}, cants: {}, iva: 16, vb: {}, clave: null });
+  if (conDocumentos) {
+    st.textoBases = ""; st.textoActas = ""; st.nombreBases = "";
+    $("#nomBases").textContent = ""; $("#nomActas").textContent = "";
+    $("#zonaBases").classList.remove("lista"); $("#zonaActas").classList.remove("lista");
+    $("#archBases").value = ""; $("#archActas").value = ""; $("#btnAnalizar").disabled = true;
+  }
+  for (const id of ["resultado", "veredicto", "resJunta", "resProp", "resPres"]) $("#" + id).hidden = true;
+  $("#juntaVacia").hidden = false; $("#presVacia").hidden = false;
+  $("#btnPropuesta").disabled = true; $("#notaProp").textContent = "";
+  for (const p of ["viabilidad", "junta", "propuesta", "presentar"]) $(`.pasos button[data-paso="${p}"]`).classList.remove("hecho");
+  $("#avisoFolio").hidden = true;
+  $("#chkVbJunta").checked = false; $("#chkVbFinal").checked = false;
+}
+// Comprueba (sin IA) que el documento analizado sea el de la licitación elegida.
+function revisarFolio() {
+  const elegido = st.actual?.[COL.num], leido = st.datos?.ficha?.numero, limpio = (t) => String(t || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+  const distinto = elegido && leido && !limpio(leido).includes(limpio(elegido)) && !limpio(elegido).includes(limpio(leido));
+  $("#avisoFolio").hidden = !distinto;
+  if (distinto) $("#avisoFolio").textContent = `⚠ El documento analizado dice ${leido}, pero la licitación elegida es ${elegido}. Revisa que subiste las bases correctas.`;
+}
 
 $("#archBases").addEventListener("change", async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
     aviso(`Leyendo ${f.name}…`);
-    st.textoBases = await leerArchivo(f);
-    st.nombreBases = f.name;
+    const texto = await leerArchivo(f);
+    limpiarExpediente(false); // bases nuevas: el análisis anterior deja de valer
+    st.textoBases = texto; st.nombreBases = f.name;
     $("#nomBases").textContent = `${f.name} · ${miles(st.textoBases.length)} caracteres`;
     $("#zonaBases").classList.add("lista");
     $("#btnAnalizar").disabled = false;
@@ -311,6 +370,7 @@ $("#archBases").addEventListener("change", async (e) => {
   } catch (err) { aviso(err.message, true); }
 });
 $("#archActas").addEventListener("change", async (e) => {
+  if (st.datos) { limpiarExpediente(false); aviso("Actas nuevas: vuelve a analizar para que el resultado las tome en cuenta."); }
   st.textoActas = ""; const nombres = [];
   try {
     for (const f of e.target.files) { st.textoActas += `\n=== ACTA: ${f.name} ===\n` + (await leerArchivo(f)); nombres.push(f.name); }
@@ -325,10 +385,15 @@ $("#btnAnalizar").addEventListener("click", async () => {
     const json = await preguntarIA(PROMPT_SISTEMA,
       "=== CONVOCATORIA ===\n" + st.textoBases + (st.textoActas ? "\n\n" + st.textoActas : ""),
       "Analizando la convocatoria (1 a 3 minutos)");
+    validar("analisis", json);
     json._meta.documento = st.nombreBases;
+    // Análisis nuevo: no se heredan preguntas, precios ni vistos buenos de una corrida anterior del mismo folio.
+    const clave = "bc_" + (json.ficha?.numero || "doc");
+    for (const k of ["_vb", "_preguntas", "_precios", "_cants", "_iva", "_checks", "_estados"]) localStorage.removeItem(clave + k);
     mostrarAnalisis(json, st.textoBases + "\n" + st.textoActas);
     const v = await preguntarIA(PROMPT_VIABILIDAD, `=== PERFIL ===\n${perfilTexto()}\n\n=== ANÁLISIS DE LA CONVOCATORIA ===\n${JSON.stringify(analisisCompacto())}`,
       "Calculando la viabilidad para tu empresa");
+    validar("viabilidad", v);
     mostrarViabilidad(v);
     aviso("");
   } catch (err) { aviso("No se pudo analizar: " + err.message, true); }
@@ -342,7 +407,10 @@ function mostrarAnalisis(json, fuente) {
   st.estados = JSON.parse(localStorage.getItem(st.clave + "_estados") || "{}");
   for (const g of ["calendario", "requisitos", "garantias", "penas", "alertas"]) (json[g] || []).forEach((x) => (x._v = verificar(x.cita)));
   st.precios = leer(st.clave + "_precios", {});
+  st.cants = leer(st.clave + "_cants", {});
+  st.iva = num(leer(st.clave + "_iva", 16)) ?? 16;
   st.vb = leer(st.clave + "_vb", {});
+  revisarFolio();
   pintarFicha(); pintarKPIs(); pintarMatriz(); pintarCalendario(); pintarGarantias();
   const cats = [...new Set(json.requisitos.map((r) => r.categoria))];
   $("#fCategoria").innerHTML = '<option value="">Todas las categorías</option>' + cats.map((c) => `<option>${esc(c)}</option>`).join("");
@@ -358,7 +426,8 @@ function mostrarAnalisis(json, fuente) {
 
 // El análisis ya extraído (sin citas largas) es lo que recibe la IA para dictaminar la viabilidad.
 function analisisCompacto() {
-  const d = st.datos, sinCita = ({ cita, _v, ...r }) => r;
+  // Se quita la cita larga, pero se conserva si la app la localizó o no en el documento.
+  const d = st.datos, sinCita = ({ cita, _v, ...r }) => (_v ? { ...r, cita_en_documento: { ok: "localizada", parcial: "parcial", mal: "NO localizada" }[_v.nivel] } : r);
   return { ficha: sinCita(d.ficha || {}), calendario: (d.calendario || []).map(sinCita), requisitos: d.requisitos.map(sinCita),
     garantias: (d.garantias || []).map(sinCita), penas: (d.penas || []).map(sinCita), alertas: (d.alertas || []).map(sinCita) };
 }
@@ -376,7 +445,7 @@ function mostrarViabilidad(v) {
   const via = v.viabilidad || {}, res = v.resumen || {};
   const tono = /^No/i.test(via.veredicto) ? "no" : via.veredicto === "Viable" ? "si" : "cond";
   $("#veredicto").className = "veredicto " + tono; $("#veredicto").hidden = false;
-  $("#veredicto").innerHTML = `<div class="p">${via.puntaje ?? "—"}<small>/100</small></div><h2>${esc(via.veredicto || "")}</h2><p>${esc(via.explicacion || "")}</p>`;
+  $("#veredicto").innerHTML = `<div class="p">${num(via.puntaje) ?? "—"}<small>/100</small></div><h2>${esc(via.veredicto || "")}</h2><p>${esc(via.explicacion || "")}</p>`;
   const lista = (xs, campo) => `<ul class="puntos">${(xs || []).map((x) => `<li>${esc(x[campo])} ${refReq(x.requisito_id)}</li>`).join("") || "<li>—</li>"}</ul>`;
   const fechas = (st.datos.calendario || []).filter((e) => e.fecha).sort((a, b) => a.fecha.localeCompare(b.fecha))
     .map((e) => `<li><b>${fechaLarga(e.fecha)}${e.hora ? ", " + e.hora + " h" : ""}</b> · ${esc(e.evento)}</li>`).join("");
@@ -420,35 +489,69 @@ $("#lPreguntas").addEventListener("input", (e) => {
   st.preguntas[i][k] = k === "incluir" ? e.target.checked : e.target.value;
   if (k === "incluir") e.target.closest(".preg-ed").classList.toggle("fuera", !e.target.checked);
   guardar(st.clave + "_preguntas", st.preguntas);
-  if (st.vb.junta) { delete st.vb.junta; guardar(st.clave + "_vb", st.vb); pintarVb(); } // si cambian, se vuelve a aprobar
+  pintarVb(); // si cambian, la huella ya no coincide y se vuelve a aprobar
 });
 $("#btnPregunta").addEventListener("click", () => {
   st.preguntas.push({ id: "P" + String(st.preguntas.length + 1).padStart(2, "0"), numeral: "", tema: "", pregunta: "", incluir: true });
-  delete st.vb.junta; pintarJunta();
+  pintarJunta();
 });
 
 // Vistos buenos 2 y 3: preguntas de la junta y propuesta final. Sin ellos no se descarga ni se abre ComprasMX.
+// Cada visto bueno guarda la huella de lo que se aprobó; si el contenido cambia, deja de valer.
+function huella(o) { const t = JSON.stringify(o); let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0; return h.toString(16) + "-" + t.length; }
+const huellaJunta = () => huella(st.preguntas.filter((p) => p.incluir).map((p) => [p.numeral, p.pregunta]));
+const huellaFinal = () => huella({ perfil, lic, bases: (st.textoBases || "").length, actas: (st.textoActas || "").length, iva: st.iva, precios: st.precios, cants: st.cants,
+  tec: st.prop?.propuesta_tecnica?.secciones?.map((x) => x.texto), eco: st.prop?.propuesta_economica?.partidas?.map((x) => [x.partida, x.cantidad, x.unidad]),
+  esc: st.pres?.escritos?.map((x) => x.texto) });
+function vbVale(cual) {
+  const v = st.vb[cual]; if (!v) return false;
+  const actual = cual === "junta" ? huellaJunta() : huellaFinal();
+  if (v.huella === actual) return true;
+  delete st.vb[cual]; if (st.clave) guardar(st.clave + "_vb", st.vb); return false;
+}
+function darVb(cual, si) {
+  si ? (st.vb[cual] = { fecha: new Date().toISOString(), huella: cual === "junta" ? huellaJunta() : huellaFinal() }) : delete st.vb[cual];
+  guardar(st.clave + "_vb", st.vb);
+}
+// Pendientes que impiden llamar "aprobado" al paquete.
+function pendientes() {
+  const t = totales(), m = marcadores(), l = [];
+  if (!vbVale("junta")) l.push("falta tu visto bueno a las preguntas de la junta (paso 3)");
+  if (m.tec + m.esc) l.push(`${m.tec + m.esc} datos por completar [entre corchetes]`);
+  if (t.con < t.n) l.push(`${t.n - t.con} partida(s) sin precio`);
+  if (t.sinCant) l.push(`${t.sinCant} partida(s) sin cantidad confirmada`);
+  return l;
+}
 function pintarVb() {
-  const j = !!st.vb.junta, f = !!st.vb.final;
+  if (!st.datos) return;
+  const j = vbVale("junta"), f = vbVale("final") && j;
   $("#chkVbJunta").checked = j; $("#vbJunta").classList.toggle("dado", j);
   $("#btnWordJunta").disabled = !j; $("#btnAJPropuesta").disabled = !j;
   if (j) marcarHecho("junta");
   $("#chkVbFinal").checked = f; $("#vbFinal").classList.toggle("dado", f);
+  const pend = st.prop && st.pres ? pendientes() : ["falta preparar la propuesta"];
+  const aprobado = f && pend.length === 0;
   $("#btnPaquete").disabled = !f;
-  const cmx = $("#btnComprasMX"); cmx.classList.toggle("deshabilitado", !f);
+  $("#btnPaquete").textContent = aprobado ? "Descargar el paquete aprobado" : "Descargar el paquete (BORRADOR)";
+  $("#estadoPaquete").innerHTML = aprobado ? "<b style='color:var(--ok)'>Paquete aprobado:</b> sin pendientes detectados por la app."
+    : `<b style="color:var(--mal)">Paquete en borrador.</b> Pendiente: ${pend.map(esc).join("; ")}.`;
+  const cmx = $("#btnComprasMX");
   // Sin visto bueno el enlace no existe: ni con teclado se puede abrir ComprasMX.
-  if (f) { cmx.href = "https://comprasmx.buengobierno.gob.mx/"; cmx.removeAttribute("aria-disabled"); cmx.tabIndex = 0; }
+  // ComprasMX solo se abre con el paquete aprobado: vistos buenos dados y sin pendientes.
+  const abre = aprobado;
+  cmx.classList.toggle("deshabilitado", !abre);
+  if (abre) { cmx.href = "https://comprasmx.buengobierno.gob.mx/"; cmx.removeAttribute("aria-disabled"); cmx.tabIndex = 0; }
   else { cmx.removeAttribute("href"); cmx.setAttribute("aria-disabled", "true"); cmx.tabIndex = -1; }
   if (f) marcarHecho("presentar");
 }
-$("#chkVbJunta").addEventListener("change", (e) => {
-  e.target.checked ? (st.vb.junta = new Date().toISOString()) : delete st.vb.junta;
-  guardar(st.clave + "_vb", st.vb); pintarVb();
-});
+$("#chkVbJunta").addEventListener("change", (e) => { darVb("junta", e.target.checked); pintarVb(); });
 $("#chkVbFinal").addEventListener("change", (e) => {
-  e.target.checked ? (st.vb.final = new Date().toISOString()) : delete st.vb.final;
-  guardar(st.clave + "_vb", st.vb); pintarVb(); pintarPresentar();
+  if (e.target.checked && !vbVale("junta")) { e.target.checked = false; return aviso("Primero aprueba las preguntas de la junta de aclaraciones (paso 3).", true); }
+  if (e.target.checked && !(st.prop && st.pres)) { e.target.checked = false; return aviso("Primero prepara la propuesta (paso 4).", true); }
+  darVb("final", e.target.checked); aviso(""); pintarVb(); pintarPresentar();
 });
+// Cambiar el perfil, los aliados o los datos del licitante invalida la aprobación final (la huella ya no coincide).
+for (const id of ["paso-config"]) $("#" + id).addEventListener("input", () => { if (st.datos && st.vb.final) pintarVb(); });
 $("#btnWordJunta").addEventListener("click", () => {
   const f = st.datos.ficha || {}, ps = st.preguntas.filter((p) => p.incluir && p.pregunta.trim());
   const texto = `${lic.ciudad || "[CIUDAD]"}, a ${new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}.\n\n` +
@@ -478,13 +581,13 @@ function pintarKPIs() {
   $("#kpis").innerHTML = `
     <div class="kpi"><b>${rs.length}</b><span>requisitos identificados</span></div>
     <div class="kpi"><b style="color:var(--mal)">${rs.filter((r) => r.desecha).length}</b><span>son causal de desechamiento</span></div>
-    <div class="kpi"><b style="color:var(--ok)">${ok}/${todas.length}</b><span>citas verificadas literal${par ? ` · ${par} parciales` : ""}${mal ? ` · <span style="color:var(--mal);font-weight:700">${mal} no localizadas</span>` : ""}</span></div>
+    <div class="kpi"><b style="color:var(--ok)">${ok}/${todas.length}</b><span>citas localizadas literal${par ? ` · ${par} parciales` : ""}${mal ? ` · <span style="color:var(--mal);font-weight:700">${mal} no localizadas</span>` : ""}</span></div>
     <div class="kpi"><b>${pct}%</b><span>avance de mi propuesta</span><div class="barra-av"><i style="width:${pct}%"></i></div></div>`;
 }
 
 function etiquetaVer(v, grupo, i) {
   if (!v) return "";
-  const txt = { ok: "✔ Verificada", parcial: "≈ Parcial", mal: "✖ No localizada" }[v.nivel];
+  const txt = { ok: "✔ Cita localizada", parcial: "≈ Cita parcial", mal: "✖ Cita no localizada" }[v.nivel];
   return `<button class="ver ${v.nivel}" data-g="${grupo}" data-i="${i}">${txt}</button>`;
 }
 
@@ -558,17 +661,20 @@ $("#formLicitante").addEventListener("input", (e) => { lic[e.target.dataset.lic]
 $("#btnPropuesta").addEventListener("click", async () => {
   $("#btnPropuesta").disabled = true;
   try {
-    const doc = st.textoBases || window.DEMO_FUENTE || "";
+    // Expediente consolidado: bases + actas de la junta (las actas prevalecen en lo que modifiquen).
+    const doc = (st.textoBases || window.DEMO_FUENTE || "") + (st.textoActas ? "\n\n=== ACTAS DE LA JUNTA DE ACLARACIONES (forman parte de la convocatoria y prevalecen sobre las bases en lo que las modifiquen) ===" + st.textoActas : "");
     const datosLic = CAMPOS_LIC.map(([k, t]) => `${t}: ${lic[k] || "[sin dato]"}`).join("\n");
-    const hoy = new Date().toLocaleDateString("sv-SE");
+    const hoy = hoyCDMX();
     const p = await preguntarIA(PROMPT_PROPUESTA,
       `=== PERFIL DE LA EMPRESA ===\n${perfilTexto()}\n\n=== DATOS DEL LICITANTE ===\n${datosLic}\n\n=== CONVOCATORIA ===\n${doc}`,
       "Redactando la propuesta técnica y el formato económico (1 a 3 minutos)");
+    validar("propuesta", p);
     mostrarPropuesta(p);
     const reqs = st.datos.requisitos.map(({ id, categoria, documento, que_pide, numeral, desecha }) => ({ id, categoria, documento, que_pide, numeral, desecha }));
     const r = await preguntarIA(PROMPT_PRESENTACION,
       `=== DATOS DEL LICITANTE ===\n${datosLic}\nFecha de hoy: ${hoy}\n\n=== CALENDARIO ===\n${JSON.stringify(st.datos.calendario)}\n\n=== MATRIZ DE REQUISITOS ===\n${JSON.stringify(reqs)}\n\n=== CONVOCATORIA ===\n${doc}`,
       "Preparando escritos, plan y verificación final (1 a 3 minutos)");
+    validar("presentacion", r);
     mostrarPresentacion(r);
     aviso("");
   } catch (err) { aviso("No se pudo: " + err.message, true); }
@@ -591,35 +697,44 @@ function mostrarPropuesta(p) {
 }
 
 const dinero = (n) => n.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100; // importes redondeados a centavos, partida por partida
+// Cantidad de la partida: la de la convocatoria o, si no la trae, la que confirme la persona. Nunca se supone.
+function cantidad(i) { const c = num(st.prop.propuesta_economica.partidas[i].cantidad); return c > 0 ? c : (num(st.cants[i]) > 0 ? num(st.cants[i]) : null); }
+function importe(i) { const pu = parseFloat(st.precios[i]), c = cantidad(i); return pu > 0 && c ? r2(pu * c) : null; }
 function totales() {
   const ps = st.prop?.propuesta_economica?.partidas || [];
-  let sub = 0, con = 0;
-  ps.forEach((x, i) => { const pu = parseFloat(st.precios[i]); if (pu > 0) { sub += pu * (x.cantidad || 1); con++; } });
-  return { sub, iva: sub * 0.16, total: sub * 1.16, con, n: ps.length };
+  let sub = 0, con = 0, sinCant = 0;
+  ps.forEach((x, i) => { if (parseFloat(st.precios[i]) > 0) con++; if (!cantidad(i)) sinCant++; const im = importe(i); if (im) sub += im; });
+  sub = r2(sub); const tasa = num(st.iva) ?? 16, iva = r2(sub * tasa / 100);
+  return { sub, iva, total: r2(sub + iva), tasa, con, sinCant, n: ps.length, definitivo: ps.length > 0 && con === ps.length && sinCant === 0 };
 }
 function pintarEconomica() {
   const ps = st.prop.propuesta_economica.partidas;
   $("#tEco tbody").innerHTML = ps.map((x, i) => {
-    const pu = parseFloat(st.precios[i]);
-    return `<tr><td>${esc(x.partida)}</td><td>${esc(x.descripcion)}</td><td>${esc(x.unidad || "—")}</td><td class="n">${x.cantidad ?? "—"}</td>
-      <td class="n"><input type="number" min="0" step="0.01" data-precio="${i}" value="${st.precios[i] ?? ""}" placeholder="0.00"></td>
-      <td class="n" data-imp="${i}">${pu > 0 ? dinero(pu * (x.cantidad || 1)) : "—"}</td><td>${etiquetaVer(x._v, "partidas", i)}</td></tr>`;
+    const c = num(x.cantidad), im = importe(i);
+    return `<tr><td>${esc(x.partida)}</td><td>${esc(x.descripcion)}</td><td>${esc(x.unidad || "por confirmar")}</td>
+      <td class="n">${c > 0 ? esc(c) : `<input type="number" min="0" step="any" data-cant="${i}" value="${esc(st.cants[i] ?? "")}" placeholder="confirmar" title="La convocatoria no indica la cantidad: confírmala tú">`}</td>
+      <td class="n"><input type="number" min="0" step="0.01" data-precio="${i}" value="${esc(st.precios[i] ?? "")}" placeholder="0.00"></td>
+      <td class="n" data-imp="${i}">${im ? dinero(im) : "pendiente"}</td><td>${etiquetaVer(x._v, "partidas", i)}</td></tr>`;
   }).join("") || '<tr><td colspan="7">La convocatoria no trae partidas identificables.</td></tr>';
   pintarTotales();
 }
 function pintarTotales() {
   const t = totales();
   $("#tEco tfoot").innerHTML = `<tr><td colspan="5">Subtotal</td><td class="n">${dinero(t.sub)}</td><td></td></tr>
-    <tr><td colspan="5">IVA 16%</td><td class="n">${dinero(t.iva)}</td><td></td></tr>
-    <tr><td colspan="5">Total</td><td class="n">${dinero(t.total)}</td><td></td></tr>
-    <tr><td colspan="7" style="font-weight:400;text-align:left;color:var(--suave);font-size:13px">Precios capturados por ti: ${t.con} de ${t.n} partidas. Las partidas sin cantidad en la convocatoria se calculan como un solo concepto.</td></tr>`;
+    <tr><td colspan="5">IVA <input type="number" min="0" max="100" step="any" data-iva value="${esc(t.tasa)}" style="width:64px"> %</td><td class="n">${dinero(t.iva)}</td><td></td></tr>
+    <tr><td colspan="5">Total ${t.definitivo ? "" : "(parcial, no definitivo)"}</td><td class="n">${dinero(t.total)}</td><td></td></tr>
+    <tr><td colspan="7" style="font-weight:400;text-align:left;color:var(--suave);font-size:13px">Precios capturados por ti: ${t.con} de ${t.n} partidas${t.sinCant ? ` · ${t.sinCant} partida(s) sin cantidad confirmada: no entran al total` : ""}. Importes redondeados a centavos por partida. Confirma en la convocatoria la tasa de IVA, la moneda y el periodo de cada precio.</td></tr>`;
 }
-$("#tEco").addEventListener("input", (e) => {
-  const i = e.target.dataset.precio; if (i === undefined) return;
-  st.precios[i] = e.target.value; guardar(st.clave + "_precios", st.precios);
-  const x = st.prop.propuesta_economica.partidas[i], pu = parseFloat(e.target.value);
-  $(`[data-imp="${i}"]`).textContent = pu > 0 ? dinero(pu * (x.cantidad || 1)) : "—";
-  pintarTotales(); pintarKPIsProp();
+$("#tEco").addEventListener("change", (e) => {
+  const d = e.target.dataset;
+  if (d.precio !== undefined) { st.precios[d.precio] = e.target.value; guardar(st.clave + "_precios", st.precios); }
+  else if (d.cant !== undefined) { st.cants[d.cant] = e.target.value; guardar(st.clave + "_cants", st.cants); }
+  else if (d.iva !== undefined) { st.iva = num(e.target.value) ?? 16; guardar(st.clave + "_iva", st.iva); }
+  else return;
+  const i = d.precio ?? d.cant;
+  if (i !== undefined) { const im = importe(i); $(`[data-imp="${i}"]`).textContent = im ? dinero(im) : "pendiente"; }
+  pintarTotales(); pintarKPIsProp(); pintarVb(); // cambiar precios, cantidades o IVA invalida la aprobación final
 });
 
 function mostrarPresentacion(p) {
@@ -627,7 +742,7 @@ function mostrarPresentacion(p) {
   st.checks = leer(st.clave + "_checks", {});
   (p.escritos || []).forEach((x) => (x._v = verificar(x.cita)));
   (p.checklist_entrega || []).forEach((x) => (x._v = x.cita ? verificar(x.cita) : null));
-  const hoy = new Date().toLocaleDateString("sv-SE");
+  const hoy = hoyCDMX();
   $("#lPlan").innerHTML = (p.plan || []).map((t) => `<div class="hito ${t.fecha && t.fecha < hoy ? "pasado" : ""}">
     <div class="f">${t.fecha ? fechaLarga(t.fecha) : "Sin fecha"}</div><div>${esc(t.tarea)}</div><div class="d">${esc(t.detalle || "")}</div></div>`).join("");
   $("#lEscritos").innerHTML = (p.escritos || []).map((x, i) => `<details class="escrito">
@@ -667,15 +782,15 @@ function wordTecnica() {
 }
 function wordEconomica() {
   const eco = st.prop.propuesta_economica, t = totales(), f = st.datos.ficha || {};
-  const filas = eco.partidas.map((x, i) => { const pu = parseFloat(st.precios[i]);
-    return `<tr><td>${esc(x.partida)}</td><td>${esc(x.descripcion)}</td><td>${esc(x.unidad || "")}</td><td align="right">${x.cantidad ?? ""}</td>
-      <td align="right">${pu > 0 ? dinero(pu) : "[PRECIO]"}</td><td align="right">${pu > 0 ? dinero(pu * (x.cantidad || 1)) : ""}</td></tr>`; }).join("");
+  const filas = eco.partidas.map((x, i) => { const pu = parseFloat(st.precios[i]), c = cantidad(i), im = importe(i);
+    return `<tr><td>${esc(x.partida)}</td><td>${esc(x.descripcion)}</td><td>${esc(x.unidad || "[UNIDAD]")}</td><td align="right">${c ? esc(c) : "[CANTIDAD]"}</td>
+      <td align="right">${pu > 0 ? dinero(pu) : "[PRECIO]"}</td><td align="right">${im ? dinero(im) : "[IMPORTE]"}</td></tr>`; }).join("");
   return `<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"></head><body style="font-family:Arial;font-size:10pt">
     <h3>Propuesta económica</h3><p>${esc(f.numero || "")} · ${esc(f.objeto || "")}</p><p>${esc(lic.razon || "[RAZÓN SOCIAL]")}${eco.moneda ? " · Moneda: " + esc(eco.moneda) : ""}</p>
     <table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;font-size:9pt"><tr><th>Partida</th><th>Descripción</th><th>Unidad</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th></tr>${filas}
     <tr><td colspan="5" align="right"><b>Subtotal</b></td><td align="right">${dinero(t.sub)}</td></tr>
-    <tr><td colspan="5" align="right"><b>IVA 16%</b></td><td align="right">${dinero(t.iva)}</td></tr>
-    <tr><td colspan="5" align="right"><b>Total</b></td><td align="right">${dinero(t.total)}</td></tr></table>
+    <tr><td colspan="5" align="right"><b>IVA ${esc(t.tasa)}%</b></td><td align="right">${dinero(t.iva)}</td></tr>
+    <tr><td colspan="5" align="right"><b>Total${t.definitivo ? "" : " (PARCIAL, NO DEFINITIVO)"}</b></td><td align="right">${dinero(t.total)}</td></tr></table>
     ${(eco.condiciones || []).map((c) => `<p>• ${esc(c.texto)}</p>`).join("")}
     <p><br><br>${esc(lic.rep || "[REPRESENTANTE LEGAL]")}<br>${esc(lic.cargo || "[CARGO]")}</p></body></html>`;
 }
@@ -691,7 +806,7 @@ $("#btnWordEco").addEventListener("click", () => descargar(wordEconomica(), `Pro
 $("#btnCSVEco").addEventListener("click", () => {
   const filas = [["Partida", "Descripción", "Unidad", "Cantidad", "Precio unitario", "Importe"]];
   st.prop.propuesta_economica.partidas.forEach((x, i) => { const pu = parseFloat(st.precios[i]);
-    filas.push([x.partida, x.descripcion, x.unidad || "", x.cantidad ?? "", pu > 0 ? pu : "", pu > 0 ? pu * (x.cantidad || 1) : ""]); });
+    filas.push([x.partida, x.descripcion, x.unidad || "", cantidad(i) ?? "", pu > 0 ? pu : "", importe(i) ?? ""]); });
   descargar("﻿" + filas.map((f) => f.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\r\n"), `Propuesta_economica_${slug(st.datos.ficha?.numero)}.csv`, "text/csv");
 });
 
@@ -703,8 +818,8 @@ function pintarPresentar() {
   const listos = rs.filter((r) => ["listo", "na"].includes(st.estados[r.id])).length;
   const ch = (st.pres.checklist_entrega || []).length, hechos = Object.values(st.checks).filter(Boolean).length;
   const apertura = (st.datos.calendario || []).find((e) => /apertura|presentaci/i.test(e.evento) && e.fecha);
-  const dias = apertura ? Math.ceil((new Date(apertura.fecha) - new Date(new Date().toLocaleDateString("sv-SE"))) / 864e5) : null;
-  const vbs = [leer("bc_vb_seleccion", null), st.vb.junta, st.vb.final].filter(Boolean).length;
+  const dias = apertura ? Math.ceil((new Date(apertura.fecha) - new Date(hoyCDMX())) / 864e5) : null;
+  const vbs = [leer("bc_vb_seleccion", null), vbVale("junta"), vbVale("final")].filter(Boolean).length;
   $("#kpisPres").innerHTML = `
     <div class="kpi"><b style="color:${dias !== null && dias < 5 ? "var(--mal)" : "var(--tinta)"}">${dias === null ? "—" : dias < 0 ? "Pasó" : dias}</b><span>${dias !== null && dias >= 0 ? "días para la presentación y apertura" : "presentación y apertura"}</span></div>
     <div class="kpi"><b>${listos}/${rs.length}</b><span>requisitos de la matriz listos</span><div class="barra-av"><i style="width:${rs.length ? (listos / rs.length) * 100 : 0}%"></i></div></div>
@@ -713,15 +828,18 @@ function pintarPresentar() {
   const estado = (ok, txt) => `<span class="etq ${ok ? "no" : "si"}" style="${ok ? "background:var(--okf);color:var(--ok)" : ""}">${txt}</span>`;
   $("#lExpediente").innerHTML = [
     ["Propuesta técnica", `${st.prop.propuesta_tecnica.secciones.length} secciones`, m.tec === 0, m.tec ? `${m.tec} datos por completar` : "Completa"],
-    ["Propuesta económica", `${t.n} partidas · Total ${dinero(t.total)}`, t.n > 0 && t.con === t.n, t.con === t.n && t.n ? "Precios completos" : `Faltan ${t.n - t.con} precios`],
+    ["Propuesta económica", `${t.n} partidas · Total ${t.definitivo ? "" : "parcial "}${dinero(t.total)}`, t.definitivo, t.definitivo ? "Precios y cantidades completos" : `Faltan ${t.n - t.con} precios${t.sinCant ? ` y ${t.sinCant} cantidades` : ""}`],
     ["Documentación legal y administrativa", `${st.pres.escritos.length} escritos y manifiestos`, m.esc === 0, m.esc ? `${m.esc} datos por completar` : "Completa"],
   ].map(([n, d, ok, txt]) => `<div class="item exp"><div><h4>${n}</h4><p>${d}</p></div>${estado(ok, txt)}</div>`).join("");
   pintarVb();
 }
 $("#btnPaquete").addEventListener("click", () => {
-  const n = slug(st.datos.ficha?.numero);
-  [[wordTecnica(), `1_Propuesta_tecnica_${n}.doc`], [wordEconomica(), `2_Propuesta_economica_${n}.doc`], [wordEscritos(), `3_Documentacion_legal_${n}.doc`]]
-    .forEach(([c, nombre], i) => setTimeout(() => descargar(c, nombre, "application/msword"), i * 400));
+  if (!(vbVale("final") && vbVale("junta"))) return pintarVb();
+  const n = slug(st.datos.ficha?.numero), pend = pendientes(), pre = pend.length ? "BORRADOR_" : "";
+  const sello = pend.length ? `<p style="font-family:Arial;color:#b00020;border:2px solid #b00020;padding:6px"><b>BORRADOR — NO PRESENTAR.</b> Pendiente: ${pend.map(esc).join("; ")}.</p>` : "";
+  const conSello = (h) => h.replace(/<body[^>]*>/, (m) => m + sello);
+  [[wordTecnica(), `${pre}1_Propuesta_tecnica_${n}.doc`], [wordEconomica(), `${pre}2_Propuesta_economica_${n}.doc`], [wordEscritos(), `${pre}3_Documentacion_legal_${n}.doc`]]
+    .forEach(([c, nombre], i) => setTimeout(() => descargar(conSello(c), nombre, "application/msword"), i * 400));
 });
 
 /* ================= Verificación de citas (sin IA) ================= */
@@ -767,7 +885,7 @@ document.addEventListener("click", (e) => {
   const x = lista[b.dataset.i], v = x._v;
   $("#mTitulo").textContent = x.documento || x.evento || x.tipo || x.concepto || x.tema || x.titulo || x.punto || x.descripcion || x.texto;
   $("#mEstado").innerHTML = {
-    ok: '<span class="ver ok">✔ La cita aparece literalmente en el documento.</span>',
+    ok: '<span class="ver ok">✔ La cita aparece literalmente en el documento. Eso prueba que el texto existe, no que la conclusión sea correcta: léela.</span>',
     parcial: `<span class="ver parcial">≈ Coincide el ${Math.round(v.ratio * 100)}% de la cita. Revísala contra el original.</span>`,
     mal: '<span class="ver mal">✖ Esta cita NO aparece en el documento. No confíes en este dato sin revisarlo.</span>',
   }[v.nivel];
@@ -785,7 +903,7 @@ $("#btnCSV").addEventListener("click", () => {
   const filas = [["ID", "Categoría", "Documento", "Qué pide", "Numeral", "Causal de desechamiento", "Modificación en junta", "Estado", "Verificación de cita", "Cita textual"]];
   st.datos.requisitos.forEach((r) => filas.push([r.id, r.categoria, r.documento, r.que_pide, r.numeral || "", r.desecha ? "Sí" : "No",
     r.modificacion_junta || "", { listo: "Listo", na: "No aplica" }[st.estados[r.id]] || "Pendiente",
-    { ok: "Verificada", parcial: "Parcial", mal: "No localizada" }[r._v.nivel], r.cita]));
+    { ok: "Cita localizada", parcial: "Cita parcial", mal: "Cita no localizada" }[r._v.nivel], r.cita]));
   const csv = "﻿" + filas.map((f) => f.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\r\n");
   descargar(csv, `Matriz_${(st.datos.ficha?.numero || "convocatoria").replace(/\W+/g, "_")}.csv`, "text/csv");
 });
@@ -813,13 +931,14 @@ $("#btnDemo").addEventListener("click", async () => {
       st.actual = { [COL.num]: window.DEMO.ficha.numero, [COL.nom]: window.DEMO.ficha.objeto, [COL.liga]: "" };
       st.elegidas = [st.actual, ...st.elegidas.filter((f) => f[COL.num] !== st.actual[COL.num])];
       pintarElegidas();
-      mostrarAnalisis(window.DEMO, window.DEMO_FUENTE);
+      limpiarExpediente(true);
+      mostrarAnalisis(validar("analisis", window.DEMO), window.DEMO_FUENTE);
       $("#nomBases").textContent = (st.nombreBases || "Convocatoria") + " · demo"; $("#zonaBases").classList.add("lista");
     }
-    if (window.DEMO_VIAB) mostrarViabilidad(window.DEMO_VIAB);
-    if (window.DEMO_PROP) mostrarPropuesta(window.DEMO_PROP);
-    if (window.DEMO_PRES) mostrarPresentacion(window.DEMO_PRES);
-    aviso("Demo cargada: recorre los pasos 1 a 5. El paso 1 muestra el monitoreo real de ComprasMX; los pasos 2 a 5, la convocatoria pública FOVISSSTE N-176.");
+    if (window.DEMO_VIAB) mostrarViabilidad(validar("viabilidad", window.DEMO_VIAB));
+    if (window.DEMO_PROP) mostrarPropuesta(validar("propuesta", window.DEMO_PROP));
+    if (window.DEMO_PRES) mostrarPresentacion(validar("presentacion", window.DEMO_PRES));
+    aviso("Demo cargada: recorre los pasos 1 a 5. El paso 1 muestra el monitoreo real de ComprasMX; los pasos 2 a 5 son resultados PRECALCULADOS con IA sobre la convocatoria pública FOVISSSTE N-176 y un perfil de empresa de ejemplo.");
     irA("dia");
   } catch (err) { aviso("No se pudo cargar la demo: " + err.message, true); }
 });
@@ -840,6 +959,10 @@ function descargar(contenido, nombre, tipo) {
 function aviso(t, error) { const e = $("#estado"); e.hidden = !t; e.textContent = t; e.classList.toggle("error", !!error); }
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 const sinNum = (t) => String(t || "").replace(/^\s*\d+[.)]\s*/, "");
+const hoyCDMX = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Mexico_City" });
+const ahoraCDMX = () => new Date().toLocaleString("sv-SE", { timeZone: "America/Mexico_City" }).slice(0, 16);
+const num = (v) => (typeof v === "number" && isFinite(v) ? v : (typeof v === "string" && v.trim() !== "" && isFinite(Number(v)) ? Number(v) : null));
+const horasDesde = (iso) => (iso ? (Date.now() - new Date(iso).getTime()) / 36e5 : 0);
 function miles(n) { return Number(n || 0).toLocaleString("es-MX"); }
 function fechaLarga(f) {
   const [a, m, d] = f.split("-").map(Number);

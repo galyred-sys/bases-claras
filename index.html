@@ -15,7 +15,7 @@
     <span class="logo">§</span>
     <div>
       <h1>Bases Claras</h1>
-      <p>De ComprasMX a tu propuesta lista para presentar. Cada dato, verificado contra el documento.</p>
+      <p>De ComprasMX a tu propuesta lista para presentar. Cada dato, con su cita localizada en el documento.</p>
     </div>
   </div>
   <div class="acciones">
@@ -39,6 +39,7 @@
 
 <!-- ================= CONFIGURACIÓN: MI EMPRESA ================= -->
 <section id="paso-config" class="paso" hidden>
+  <p class="nota">Los datos que ves al inicio son de EJEMPLO: cámbialos por los tuyos. Lo que escribas aquí es lo que tú declaras; la app no lo acredita. La IA no debe dar por probado nada que no tengas documentado.</p>
   <div class="tarjeta">
     <h2>1 · Materias de mi interés</h2>
     <p class="nota">Palabras o frases separadas por coma. Con ellas se filtran las licitaciones del día.</p>
@@ -101,6 +102,7 @@
   <div class="tarjeta">
     <h2>Convocatoria a analizar</h2>
     <div id="elegidas" class="chips"></div>
+    <p id="avisoFolio" class="nota" style="color:var(--mal);font-weight:600" hidden></p>
     <p class="nota" id="ayudaBases">Descarga las bases desde ComprasMX y súbelas aquí.</p>
     <div class="rejilla2">
       <label class="zona" id="zonaBases">
@@ -210,6 +212,7 @@
       <h3>Condiciones de la oferta económica</h3><div id="lCondiciones" class="lista"></div>
     </div>
     <div class="panel" id="p-escritos" hidden>
+      <p class="nota">Los manifiestos son borradores "bajo protesta de decir verdad": fírmalos solo si lo que declaran es cierto y acreditable para tu empresa (nacionalidad, estratificación, no inhabilitación, etc.).</p>
       <div class="filtros"><span class="espacio"></span><button id="btnWordTodos" class="secundario">Descargar todos en Word</button></div>
       <div id="lEscritos"></div>
     </div>
@@ -234,10 +237,11 @@
     <div class="vb" id="vbFinal">
       <label><input type="checkbox" id="chkVbFinal"> <b>Revisé la propuesta final y autorizo presentarla.</b></label>
       <span class="espacio"></span>
-      <button id="btnPaquete" class="secundario" disabled>Descargar el paquete</button>
+      <button id="btnPaquete" class="secundario" disabled>Descargar el paquete (BORRADOR)</button>
       <a id="btnComprasMX" class="primario boton deshabilitado" href="https://comprasmx.buengobierno.gob.mx/" target="_blank" rel="noopener">Abrir ComprasMX para presentar ↗</a>
     </div>
-    <p class="nota">La app deja todo listo y te lleva a ComprasMX. El envío y la firma con tu e.firma los haces tú dentro del portal: la app no guarda tu e.firma ni presenta nada sin tu autorización.</p>
+    <p id="estadoPaquete" class="nota"></p>
+    <p class="nota">La app prepara el paquete y te lleva a ComprasMX. El envío y la firma con tu e.firma los haces tú dentro del portal: la app no guarda tu e.firma ni presenta nada sin tu autorización.</p>
   </div>
 </section>
 </main>
@@ -275,6 +279,7 @@
 <footer>
   Hecho por Jenifer Gutiérrez Rojas · Legal AI Hackathon by Lawgic · 11-dic-2026.
   Herramienta de apoyo: no sustituye la lectura de la convocatoria ni la revisión de un profesional.
+  Privacidad: tu perfil y avances se guardan en tu navegador; al usar la IA, el texto de la convocatoria y tu perfil viajan al servidor de la app, a OpenRouter y al proveedor del modelo.
 </footer>
 
 <script src="src/prompt.js"></script>

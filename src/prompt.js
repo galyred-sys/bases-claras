@@ -147,6 +147,7 @@ Responde ÚNICAMENTE con JSON válido:
     { "id": "P01", "numeral": string|null, "tema": string, "pregunta": string, "requisito_id": string|null }
   ]
 }
+Cada elemento del análisis trae "cita_en_documento": si dice "NO localizada" o "parcial", ese dato no está respaldado por el documento; no bases en él una conclusión y menciónalo como punto a verificar.
 "puntaje" va de 0 a 100. "requisitos_principales": de 5 a 8. "documentos_que_piden": de 6 a 12.`;
 
 // Paso 4 · Propuesta técnica y económica (sobre el documento completo).
@@ -156,9 +157,11 @@ REGLAS NO NEGOCIABLES
 1. La propuesta técnica sigue el orden y los apartados que exige la convocatoria (anexo técnico, términos de referencia). Redacta en primera persona del plural, punto por punto, cómo se cumple cada especificación o entregable.
 2. Nunca inventes marcas, modelos, números de parte, nombres de personal, contratos, certificaciones ni experiencia. Lo que la empresa debe definir va como marcador entre corchetes, p. ej. [MARCA Y MODELO], [NOMBRE DEL LÍDER DE PROYECTO], [CONTRATO DE EXPERIENCIA 1]. Usa los datos del perfil y de los aliados solo como vienen.
 3. Cada sección de la técnica lleva "cita": fragmento COPIADO LITERALMENTE de la convocatoria (8 a 40 palabras) que la exige. La app lo verificará.
-4. PROPUESTA ECONÓMICA: NUNCA pongas precios ni importes; los captura la empresa. Copia las partidas, conceptos, unidades y cantidades tal como las pide la convocatoria (su anexo o formato económico). Si no hay cantidad o unidad, null. Cada partida lleva "cita" literal. Máximo 40 partidas; si hay más, agrupa por partida o lote.
+4. PROPUESTA ECONÓMICA: NUNCA pongas precios ni importes; los captura la empresa. Copia las partidas, conceptos, unidades y cantidades tal como las pide la convocatoria (su anexo o formato económico). Si no hay cantidad o unidad, null. Cada partida lleva "cita" literal. Incluye TODAS las partidas que exige la convocatoria, sin agrupar, resumir ni omitir ninguna, en el mismo orden del formato oficial.
 5. "condiciones": lo que la convocatoria exige de la oferta económica (moneda, precios fijos, vigencia, IVA desglosado, descuentos, forma de pago, anticipos), cada una con su cita literal.
-6. Español jurídico-técnico mexicano, claro, sin adornos. Sé concisa: de 6 a 10 secciones técnicas, cada una de 80 a 220 palabras.
+6. Español jurídico-técnico mexicano, claro, sin adornos. Tantas secciones técnicas como apartados exija la convocatoria (no omitas ninguno por brevedad); cada una de 80 a 220 palabras.
+7. Si el documento incluye ACTAS DE LA JUNTA DE ACLARACIONES, forman parte de la convocatoria y PREVALECEN sobre las bases en lo que las modifiquen: aplica la versión modificada y dilo en la sección correspondiente ("conforme al acta de la junta de aclaraciones").
+8. Lo que el PERFIL declara es dicho de la empresa, no está acreditado: no lo presentes como probado; donde se requiera un documento que lo acredite, deja el marcador correspondiente.
 
 Responde ÚNICAMENTE con JSON válido:
 {

@@ -1,6 +1,6 @@
 # § Bases Claras
 
-**De ComprasMX a la propuesta lista para presentar. Cada dato, verificado contra el documento.**
+**De ComprasMX a la propuesta lista para presentar. Cada dato, con su cita localizada en el documento.**
 
 Proyecto para el *Legal AI Hackathon by Lawgic* (11 de diciembre de 2026), construido desde cero ese día.
 
@@ -35,15 +35,32 @@ todo lo necesario para participar, hasta presentar la propuesta.
 | **5 · Presentación en ComprasMX** | Expediente de la proposición, verificación final y paquete de documentos. | ✅ Autorizo la propuesta final |
 
 ### Regla de la app: nada sale sin mi visto bueno
-La app no sube ni presenta nada por su cuenta. Hay tres vistos buenos obligatorios (selección, preguntas
-y propuesta final); sin ellos no se descargan los documentos ni se abre ComprasMX. **El envío y la firma
-con la e.firma los hace la persona dentro del portal:** la app no guarda la e.firma ni credenciales.
+La app no sube ni presenta nada por su cuenta. Hay tres vistos buenos (selección, preguntas y propuesta final).
+- Sin el visto bueno de las preguntas no se descarga el escrito de la junta ni se puede aprobar la propuesta final.
+- **Cada visto bueno queda ligado a lo que se aprobó.** Si después cambian las preguntas, un precio, una cantidad,
+  el IVA, el perfil, los aliados o los datos del licitante, la aprobación deja de valer y hay que darla otra vez.
+- **Borrador o aprobado.** Mientras falten precios, cantidades o datos entre corchetes, el paquete se descarga
+  marcado como `BORRADOR — NO PRESENTAR` y el botón de ComprasMX no existe. Solo con todo completo y aprobado
+  el paquete se llama "aprobado" y se habilita el enlace al portal.
+- **Un expediente por licitación.** Cambiar de licitación, de bases o de actas borra el análisis, las preguntas,
+  la propuesta, los precios y las aprobaciones anteriores; la app avisa si el folio del documento no coincide
+  con la licitación elegida.
+- **El envío y la firma con la e.firma los hace la persona dentro del portal:** la app no guarda la e.firma ni credenciales.
 
 ## Cómo evita que la IA invente
 
 - **Citas literales.** Cada requisito, fecha, garantía, partida y escrito trae una cita textual. La app la
-  busca en el documento original **sin IA**: ✔ verificada · ≈ parcial · ✖ no localizada. Un clic muestra
-  el pasaje resaltado.
+  busca en el documento original **sin IA**: ✔ cita localizada · ≈ parcial · ✖ no localizada. Un clic muestra
+  el pasaje resaltado. **Alcance:** esto prueba que el texto existe en el documento, no que la conclusión de
+  la IA sea correcta; por eso la cita queda a un clic para leerla. El resultado de esa comprobación también
+  se le pasa a la IA al dictaminar la viabilidad, para que no se apoye en datos sin respaldo.
+- **Actas de la junta.** Las actas se analizan junto con las bases y también se usan al redactar la propuesta;
+  prevalecen sobre las bases en lo que las modifiquen.
+- **Respuestas validadas.** Además de pedir JSON, la app exige la estructura y los tipos de cada respuesta;
+  si viene incompleta se rechaza con un mensaje claro. Todo texto de la IA o de los documentos se escapa antes de mostrarse.
+- **Propuesta económica sin supuestos.** Si la convocatoria no trae la cantidad de una partida, queda pendiente
+  hasta que la persona la confirme: no entra al total y el total se marca como parcial. La tasa de IVA es editable.
+  Importes redondeados a centavos por partida.
 - **Referencias comprobadas.** La viabilidad y las preguntas señalan el requisito en que se apoyan
   (R07, R21…); la app comprueba que exista en la matriz. Los aliados que mencione la IA deben estar en mi lista.
 - **Números reales.** Al calificar el listado, solo se aceptan procedimientos que existen en el listado de ComprasMX.
@@ -78,8 +95,12 @@ bases-claras/
   `OPENROUTER_API_KEY`, nunca en el código.
 - **Modelos por API (OpenRouter), en cascada:** Claude Sonnet 5.5 → Gemini 3.8 Flash → Muse (gratuito)
   → Nemotron (gratuito). Si uno falla o se acaba el crédito, responde el siguiente.
-- **Datos:** perfil, aliados, selección, avance, precios y vistos buenos se guardan en el navegador
-  (localStorage); no se envían a ningún servidor propio.
+- **Datos y privacidad:** perfil, aliados, selección, avance, precios y vistos buenos se guardan en el navegador
+  (localStorage). **Al usar la IA, el texto de la convocatoria, el perfil y los datos del licitante viajan al
+  backend de la app, a OpenRouter y al proveedor del modelo elegido.** No subas información que no puedas compartir con ellos.
+- **Límites del backend:** solo atiende a la propia app (mismo origen), 12 peticiones por IP cada 10 minutos por
+  instancia, tamaño máximo de instrucciones y de documento, y tiempo máximo por modelo. Son una primera barrera,
+  no autenticación: el tope real de gasto es el límite de crédito y la expiración de la llave en OpenRouter.
 
 ## Cómo usarla
 
@@ -100,6 +121,17 @@ bases-claras/
   redacta preguntas, propuesta técnica y escritos.
 - **En la construcción:** programada en el día con Claude Code, a partir de la experiencia real de la autora
   preparando propuestas para licitaciones públicas.
+
+## Lo que NO está comprobado
+
+- **El monitoreo programado en GitHub Actions no ha corrido todavía**; el robot sí se ejecutó hoy desde una computadora.
+  "Nueva" significa "no estaba en la corrida anterior del robot": el listado de ComprasMX no trae fecha de publicación.
+- **La demo usa resultados precalculados** con IA (convocatoria pública FOVISSSTE N-176 y un perfil de empresa de
+  ejemplo, con aliados de ejemplo). Lo que el perfil declara no está acreditado.
+- **Los documentos se descargan como HTML con extensión `.doc`**, que Word abre y permite guardar como .docx o PDF.
+  El paquete no incluye anexos, fichas técnicas ni documentos de terceros: esos los reúne la empresa.
+- El filtro por materias es por palabras del título, con exclusiones básicas ("servidores públicos" no cuenta como
+  servidores); puede dejar fuera o colar procedimientos.
 
 ## Límites y ética
 

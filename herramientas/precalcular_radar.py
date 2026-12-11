@@ -17,8 +17,11 @@ RAIZ = pathlib.Path(__file__).resolve().parent.parent
 js = (RAIZ / "src" / "prompt.js").read_text(encoding="utf-8")
 app = (RAIZ / "src" / "app.js").read_text(encoding="utf-8")
 PROMPT = re.search(r"PROMPT_RADAR = `(.*?)`;", js, re.S).group(1)
-GIRO = re.search(r'const PERFIL_GIRO = "(.*?)";', app).group(1)
-PREF = re.search(r'const PERFIL_PREF = "(.*?)";', app).group(1)
+# Perfil de ejemplo de la app (PERFIL_EJEMPLO en src/app.js).
+_ej = re.search(r"const PERFIL_EJEMPLO = \{(.*?)\n\};", app, re.S).group(1)
+_campo = lambda k: re.search(k + r': "(.*?)",', _ej).group(1)
+GIRO = _campo("giro") + ". " + _campo("capacidad")
+PREF = "Materias de interés: " + _campo("materias")
 
 datos = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
 filas = datos["filas"]
