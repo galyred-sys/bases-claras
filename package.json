@@ -1,0 +1,16 @@
+{
+  "name": "bases-claras",
+  "version": "1.0.0",
+  "description": "De ComprasMX a tu propuesta lista para presentar. Cada dato, verificado contra el documento.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node servidor-local.js",
+    "radar": "node radar/buscar-comprasmx.js",
+    "bases": "node radar/descargar-bases.js"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  },
+  "license": "MIT"
+}

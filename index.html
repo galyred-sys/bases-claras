@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bases Claras · De ComprasMX a tu propuesta lista para presentar</title>
+<link rel="stylesheet" href="src/estilos.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<header class="barra">
+  <div class="marca">
+    <span class="logo">§</span>
+    <div>
+      <h1>Bases Claras</h1>
+      <p>De ComprasMX a tu propuesta lista para presentar. Cada dato, verificado contra el documento.</p>
+    </div>
+  </div>
+  <div class="acciones">
+    <button id="btnConfig" class="secundario">⚙ Modelo de IA</button>
+    <button id="btnDemo" class="secundario">Ver demo</button>
+  </div>
+</header>
+
+<nav class="pasos">
+  <button data-paso="radar" class="activo"><b>1</b> Radar de oportunidades</button>
+  <button data-paso="analisis"><b>2</b> Análisis de bases</button>
+  <button data-paso="presentacion"><b>3</b> Hasta la presentación</button>
+</nav>
+
+<main>
+<div id="estado" class="estado" hidden></div>
+
+<!-- ================= 1. RADAR ================= -->
+<section id="paso-radar" class="paso">
+  <div class="tarjeta">
+    <h2>Busca oportunidades en ComprasMX</h2>
+    <p class="nota">En <a href="https://comprasmx.buengobierno.gob.mx/sitiopublico/#/" target="_blank" rel="noopener">el sitio público de ComprasMX</a> filtra los procedimientos vigentes y exporta el listado a Excel. Súbelo aquí: la IA lo compara con el perfil de tu empresa.</p>
+    <div class="rejilla2">
+      <label class="campo">Giro y capacidades de tu empresa
+        <textarea id="perfilGiro" rows="4"></textarea>
+      </label>
+      <label class="campo">Preferencias y límites
+        <textarea id="perfilPref" rows="4"></textarea>
+      </label>
+    </div>
+    <div class="rejilla2">
+      <label class="zona" id="zonaListado">
+        <input type="file" id="archListado" accept=".xlsx,.xls,.csv">
+        <strong>Listado exportado de ComprasMX</strong>
+        <span id="nomListado">Excel o CSV</span>
+      </label>
+      <div class="centrar"><button id="btnRadar" class="primario" disabled>Buscar oportunidades</button></div>
+    </div>
+  </div>
+  <div id="resRadar" hidden>
+    <div class="tarjeta"><p id="radarResumen" class="resumen"></p></div>
+    <div id="listaOpor" class="opor"></div>
+  </div>
+</section>
+
+<!-- ================= 2. ANÁLISIS ================= -->
+<section id="paso-analisis" class="paso" hidden>
+  <div class="tarjeta">
+    <h2>Sube la convocatoria <span id="elegida" class="elegida"></span></h2>
+    <div class="rejilla2">
+      <label class="zona" id="zonaBases">
+        <input type="file" id="archBases" accept=".pdf,.docx,.txt">
+        <strong>Convocatoria / bases</strong>
+        <span id="nomBases">PDF con texto, Word o TXT</span>
+      </label>
+      <label class="zona" id="zonaActas">
+        <input type="file" id="archActas" accept=".pdf,.docx,.txt" multiple>
+        <strong>Actas de junta de aclaraciones <em>(opcional)</em></strong>
+        <span id="nomActas">Forman parte de la convocatoria</span>
+      </label>
+    </div>
+    <button id="btnAnalizar" class="primario" disabled>Analizar convocatoria</button>
+  </div>
+
+  <div id="resultado" hidden>
+    <div class="tarjeta ficha" id="ficha"></div>
+    <div class="kpis" id="kpis"></div>
+    <nav class="pestanas">
+      <button data-p="matriz" class="activa">Matriz de cumplimiento</button>
+      <button data-p="calendario">Calendario</button>
+      <button data-p="garantias">Garantías y penas</button>
+      <button data-p="alertas">Alertas y preguntas para la junta</button>
+    </nav>
+    <div class="panel" id="p-matriz">
+      <div class="filtros">
+        <input id="buscar" placeholder="Buscar requisito…">
+        <select id="fCategoria"><option value="">Todas las categorías</option></select>
+        <label class="chk"><input type="checkbox" id="fDesecha"> Solo causales de desechamiento</label>
+        <span class="espacio"></span>
+        <button id="btnCSV" class="secundario">Descargar Excel (CSV)</button>
+      </div>
+      <table class="tabla" id="tMatriz">
+        <thead><tr><th>Estado</th><th>ID</th><th>Documento / requisito</th><th>Numeral</th><th>¿Desecha?</th><th>Cita</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="panel" id="p-calendario" hidden>
+      <div class="filtros"><span class="espacio"></span><button id="btnICS" class="secundario">Agregar a mi calendario (.ics)</button></div>
+      <div id="linea" class="linea"></div>
+    </div>
+    <div class="panel" id="p-garantias" hidden>
+      <h3>Garantías</h3><div id="lGarantias" class="lista"></div>
+      <h3>Penas convencionales y deducciones</h3><div id="lPenas" class="lista"></div>
+    </div>
+    <div class="panel" id="p-alertas" hidden><div id="lAlertas" class="lista"></div></div>
+    <p class="pie" id="meta"></p>
+    <div class="siguiente"><button class="primario" data-ir="presentacion">Siguiente: preparar la presentación →</button></div>
+  </div>
+</section>
+
+<!-- ================= 3. PRESENTACIÓN ================= -->
+<section id="paso-presentacion" class="paso" hidden>
+  <div class="tarjeta">
+    <h2>Datos del licitante</h2>
+    <p class="nota">Se usan para llenar los escritos. Lo que dejes vacío queda como [MARCADOR] para completarlo después. Se guardan solo en este navegador.</p>
+    <div class="rejilla3" id="formLicitante"></div>
+    <button id="btnPresentacion" class="primario" disabled>Preparar todo para presentar</button>
+    <span class="nota" id="notaPres">Primero analiza la convocatoria (paso 2).</span>
+  </div>
+
+  <div id="resPres" hidden>
+    <div class="kpis" id="kpisPres"></div>
+    <nav class="pestanas">
+      <button data-p="plan" class="activa">Plan de trabajo</button>
+      <button data-p="escritos">Escritos y manifiestos</button>
+      <button data-p="entrega">Checklist de entrega</button>
+    </nav>
+    <div class="panel" id="p-plan"><div id="lPlan" class="linea"></div></div>
+    <div class="panel" id="p-escritos" hidden>
+      <div class="filtros"><span class="espacio"></span><button id="btnWordTodos" class="secundario">Descargar todos en Word</button></div>
+      <div id="lEscritos"></div>
+    </div>
+    <div class="panel" id="p-entrega" hidden><div id="lEntrega" class="lista"></div></div>
+  </div>
+</section>
+</main>
+
+<div id="modal" class="modal" hidden>
+  <div class="caja">
+    <button class="cerrar" id="cerrarModal">×</button>
+    <h3 id="mTitulo"></h3>
+    <p id="mEstado"></p>
+    <blockquote id="mCita"></blockquote>
+    <h4>En el documento original</h4>
+    <div id="mContexto" class="contexto"></div>
+  </div>
+</div>
+
+<div id="modalConfig" class="modal" hidden>
+  <div class="caja">
+    <button class="cerrar" data-cerrar="modalConfig">×</button>
+    <h3>Modelo de IA</h3>
+    <label class="campo">Llave de OpenRouter (opcional)
+      <input type="password" id="llave" placeholder="sk-or-…" autocomplete="off">
+      <small>Déjala vacía para usar el servidor de la app (cascada de modelos, con respaldo gratuito). Si pones la tuya, se guarda solo en este navegador y solo se envía a OpenRouter.</small>
+    </label>
+    <label class="campo">Modelo
+      <select id="modelo">
+        <option value="anthropic/claude-sonnet-5.5">Claude Sonnet 5.5 (recomendado)</option>
+        <option value="anthropic/claude-opus-5.5">Claude Opus 5.5 (más fino)</option>
+        <option value="google/gemini-3.8-flash">Gemini 3.8 Flash (más rápido)</option>
+      </select>
+    </label>
+  </div>
+</div>
+
+<footer>
+  Hecho por Jenifer Gutiérrez Rojas · Legal AI Hackathon by Lawgic · 11-dic-2026.
+  Herramienta de apoyo: no sustituye la lectura de la convocatoria ni la revisión de un profesional.
+</footer>
+
+<script src="src/prompt.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+.DS_Store
+*.key
+.env
+herramientas/_ultima_respuesta.json
+node_modules/
+.env.local
+radar/salida/
+.vercel
